@@ -1,0 +1,449 @@
+#!/usr/bin/env python3
+"""Class and spec audit for WoW Forever: plays every class, role (and Druid
+form) at levels 10, 20, 40 and 60 against a target dummy, with auras readable
+and with auras hidden (Forever in combat), and checks what RCRotations
+suggests.
+
+  pip install lupa
+  python3 tools/audit_classes.py            # summary + failures
+  python3 tools/audit_classes.py -v         # every scenario's sequence
+
+Each scenario: target a mob out of combat (what's suggested to open?), then
+14 global cooldowns of combat where the suggested spell is "cast": its debuff
+or buff is put up, cooldowns start, combo points are built and spent.
+
+Fails when a scenario
+  - suggests nothing in combat,
+  - suggests a spell the character doesn't know yet,
+  - suggests a Druid spell the current form can't cast,
+  - keeps suggesting a debuff/buff that is already up (3 times in a row),
+  - (Druid cat / Rogue) opens without stealth, or suggests no opener while stealthed.
+"""
+import json
+import os
+import sys
+
+import lupa.luajit21 as lupa_mod
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+VERBOSE = "-v" in sys.argv
+VLEVELS = [int(a[2:]) for a in sys.argv[1:] if a.startswith("-l")] or [10, 20, 40, 60]
+ONLY = [a.upper() for a in sys.argv[1:] if not a.startswith("-")]
+
+CLASSES = [("WARRIOR", 1), ("PALADIN", 2), ("HUNTER", 3), ("ROGUE", 4), ("PRIEST", 5),
+           ("SHAMAN", 7), ("MAGE", 8), ("WARLOCK", 9), ("DRUID", 11)]
+LEVELS = [10, 20, 40, 60]
+
+# Level each spell is learned (Classic trainer levels; talents at the level the
+# tree reaches them). Anything not listed counts as level 40.
+LEARN = {
+    "DRUID": {"wrath": 1, "healing touch": 1, "mark of the wild": 1, "moonfire": 4, "rejuvenation": 4, "thorns": 6,
+              "entangling roots": 8, "bear form": 10, "demoralizing roar": 10, "growl": 10, "maul": 10, "regrowth": 12,
+              "enrage": 12, "bash": 14, "swipe": 16, "faerie fire": 18, "cat form": 20, "claw": 20, "prowl": 20,
+              "rip": 20, "starfire": 20, "shred": 22, "rake": 24, "tiger's fury": 24, "dash": 26, "cower": 28,
+              "faerie fire (feral)": 30, "ferocious bite": 32, "ravage": 32, "pounce": 36, "frenzied regeneration": 36,
+              "hurricane": 40, "innervate": 40, "dire bear form": 40, "feral charge": 20, "feral charge cat": 20,
+              "insect swarm": 30, "nature's grasp": 10, "barkskin": 44, "tranquility": 30, "swiftmend": 40,
+              "moonkin form": 40, "nature's swiftness": 30, "elune's light": 99},
+    "WARRIOR": {"heroic strike": 1, "battle stance": 1, "battle shout": 1, "charge": 4, "rend": 4, "thunder clap": 6,
+                "hamstring": 8, "bloodrage": 10, "defensive stance": 10, "sunder armor": 10, "taunt": 10,
+                "overpower": 12, "shield bash": 12, "demoralizing shout": 14, "revenge": 14, "shield block": 16,
+                "cleave": 20, "execute": 24, "berserker stance": 30, "intercept": 30, "slam": 30,
+                "berserker rage": 32, "whirlwind": 36, "pummel": 38, "victory rush": 6, "shield wall": 28},
+    "PALADIN": {"seal of righteousness": 1, "holy light": 1, "devotion aura": 1, "blessing of might": 4,
+                "judgement": 4, "seal of the crusader": 6, "holy strike": 6, "divine protection": 6,
+                "hammer of justice": 8, "purify": 8, "lay on hands": 10, "blessing of wisdom": 14,
+                "retribution aura": 16, "exorcism": 20, "flash of light": 20, "consecration": 20,
+                "seal of command": 20, "seal of fury": 10, "hammer of wrath": 44, "righteous fury": 16},
+    "HUNTER": {"raptor strike": 1, "auto shot": 1, "serpent sting": 4, "aspect of the monkey": 4,
+               "arcane shot": 6, "hunter's mark": 6, "concussive shot": 8, "aspect of the hawk": 10,
+               "wing clip": 12, "mongoose bite": 16, "multi-shot": 18, "aimed shot": 20, "scorpid sting": 22,
+               "rapid fire": 26, "viper sting": 36, "volley": 40},
+    "ROGUE": {"sinister strike": 1, "eviscerate": 1, "stealth": 1, "backstab": 4, "gouge": 6, "evasion": 8,
+              "slice and dice": 10, "sprint": 10, "kick": 12, "garrote": 14, "expose armor": 14, "ambush": 18,
+              "rupture": 20, "cheap shot": 26, "kidney shot": 30, "riposte": 20, "ghostly strike": 20,
+              "hemorrhage": 30, "blade flurry": 30, "adrenaline rush": 40},
+    "PRIEST": {"smite": 1, "lesser heal": 1, "power word: fortitude": 1, "shadow word: pain": 4,
+               "power word: shield": 6, "renew": 8, "mind blast": 10, "inner fire": 12, "heal": 16,
+               "holy fire": 20, "mind flay": 20, "flash heal": 20, "devouring plague": 20,
+               "vampiric embrace": 30, "shadowform": 40, "greater heal": 40, "shadow word: death": 32},
+    "SHAMAN": {"lightning bolt": 1, "rockbiter weapon": 1, "healing wave": 1, "earth shock": 4,
+               "lightning shield": 8, "flame shock": 10, "searing totem": 10, "flametongue weapon": 10,
+               "strength of earth totem": 10, "frost shock": 20, "lesser healing wave": 20,
+               "windfury weapon": 30, "chain lightning": 32, "stormstrike": 40, "windfury totem": 32},
+    "MAGE": {"fireball": 1, "frost armor": 1, "arcane intellect": 1, "frostbolt": 4, "fire blast": 6,
+             "arcane missiles": 8, "frost nova": 10, "arcane explosion": 14, "flamestrike": 16, "blizzard": 20,
+             "pyroblast": 20, "evocation": 20, "scorch": 22, "cone of cold": 26, "ice armor": 30,
+             "mage armor": 34},
+    "WARLOCK": {"shadow bolt": 1, "demon skin": 1, "immolate": 1, "summon imp": 1, "corruption": 4,
+                "curse of weakness": 4, "life tap": 6, "curse of agony": 8, "drain soul": 10,
+                "summon voidwalker": 10, "drain life": 14, "searing pain": 18, "rain of fire": 20,
+                "demon armor": 20, "shadowburn": 20, "siphon life": 30, "curse of the elements": 32,
+                "conflagrate": 40, "curse of shadow": 44, "soul fire": 48},
+}
+
+# Spells that put a debuff on the target or a buff on you (seen as "up" once cast)
+AURA_SPELLS = {
+    "faerie fire", "faerie fire (feral)", "moonfire", "insect swarm", "rake", "rip", "demoralizing roar",
+    "tiger's fury", "mark of the wild", "thorns", "rejuvenation", "regrowth", "cat form", "bear form",
+    "dire bear form", "moonkin form", "prowl", "rend", "demoralizing shout", "thunder clap", "battle shout",
+    "hamstring", "battle stance", "defensive stance", "berserker stance", "seal of righteousness",
+    "seal of command", "seal of the crusader", "seal of fury", "seal of wisdom", "seal of light",
+    "blessing of might", "blessing of wisdom", "blessing of kings", "devotion aura", "retribution aura",
+    "righteous fury", "hunter's mark", "serpent sting", "scorpid sting", "viper sting", "aspect of the hawk",
+    "aspect of the monkey", "slice and dice", "rupture", "garrote", "expose armor", "stealth",
+    "shadow word: pain", "power word: fortitude", "inner fire", "power word: shield", "shadowform",
+    "devouring plague", "vampiric embrace", "renew", "flame shock", "lightning shield", "frost armor",
+    "ice armor", "mage armor", "arcane intellect", "corruption", "immolate", "curse of agony",
+    "curse of weakness", "curse of the elements", "curse of shadow", "siphon life", "demon skin",
+    "demon armor",
+}
+SELF_SPELLS = {
+    "tiger's fury", "mark of the wild", "thorns", "rejuvenation", "regrowth", "cat form", "bear form",
+    "dire bear form", "moonkin form", "prowl", "battle shout", "battle stance", "defensive stance",
+    "berserker stance", "seal of righteousness", "seal of command", "seal of the crusader", "seal of fury",
+    "seal of wisdom", "seal of light", "blessing of might", "blessing of wisdom", "blessing of kings",
+    "devotion aura", "retribution aura", "righteous fury", "aspect of the hawk", "aspect of the monkey",
+    "slice and dice", "stealth", "power word: fortitude", "inner fire", "power word: shield", "shadowform",
+    "renew", "lightning shield", "frost armor", "ice armor", "mage armor", "arcane intellect", "demon skin",
+    "demon armor", "bloodrage", "berserker rage", "evocation", "life tap",
+}
+FINISHERS = {"rip", "ferocious bite", "eviscerate", "slice and dice", "rupture", "kidney shot", "expose armor"}
+STEALTH_OPENERS = {"ravage", "pounce", "shred", "rake", "claw", "ambush", "cheap shot", "garrote", "sinister strike"}
+# Druid spells each form can cast
+CAT = {"claw", "shred", "rake", "rip", "ferocious bite", "tiger's fury", "ravage", "pounce", "prowl",
+       "faerie fire (feral)", "feral charge cat", "mangle (cat)", "mangle", "berserk", "cower", "dash"}
+BEAR = {"maul", "swipe", "growl", "demoralizing roar", "bash", "enrage", "frenzied regeneration",
+        "faerie fire (feral)", "feral charge", "mangle (bear)", "mangle", "lacerate", "berserk"}
+# Data keys whose game name a plain split of the key doesn't give
+NAME_OVERRIDE = {"FaerieFireFeral": "Faerie Fire (Feral)", "Moonkin": "Moonkin Form", "DireBear": "Dire Bear Form",
+                 "MangleCat": "Mangle", "MangleBear": "Mangle", "FrenziedRegen": "Frenzied Regeneration",
+                 "FeralChargeCat": "Feral Charge Cat", "TigersFury": "Tiger's Fury"}
+
+LUA = r"""
+local ns = {}
+local files = {}
+for line in io.lines(ADDON_DIR .. "/RCRotations_Camelot.toc") do
+	line = line:gsub("\r", "")
+	if line:match("%.lua$") then files[#files + 1] = line end
+end
+-- names first, so every rank of a spell shares its name (as in game)
+NAMEOF = {}
+for id, n in pairs(PYNAMES) do NAMEOF[id] = n end
+local function nm(id) return NAMEOF[id] end
+C_Spell.GetSpellName = function(id) return type(id) == "number" and (NAMEOF[id] or ("Spell" .. id)) or nil end
+local oldInfo = C_Spell.GetSpellInfo
+C_Spell.GetSpellInfo = function(id)
+	local t = oldInfo(id)
+	if t then t.name = C_Spell.GetSpellName(id) end
+	return t
+end
+for _, f in ipairs(files) do
+	local chunk = assert(loadfile(ADDON_DIR .. "/" .. f))
+	local ok, err = pcall(chunk, "RCRotations", ns)
+	if not ok then error("LOAD " .. f .. ": " .. tostring(err)) end
+end
+local classKey = ({ WARRIOR = "Warrior", PALADIN = "Paladin", HUNTER = "Hunter", ROGUE = "Rogue", PRIEST = "Priest",
+	SHAMAN = "Shaman", MAGE = "Mage", WARLOCK = "Warlock", DRUID = "Druid" })[CLASS_FILE]
+local book = ns.Spell[classKey]
+local normDB = {}
+for _, n in ipairs(PYALL) do normDB[(n:lower():gsub("[^%w]", ""))] = n end
+for key, id in pairs(book) do
+	if type(id) == "number" then
+		local hum = OVERRIDE[key] or key:gsub("(%l)(%u)", "%1 %2"):gsub("of(%u)", "of %1"):gsub("(%l)of ", "%1 of ")
+		NAMEOF[id] = normDB[(hum:lower():gsub("[^%w]", ""))] or hum
+	end
+end
+
+local function fire(ev, ...)
+	for _, f in ipairs(ALLFRAMES) do
+		local fn = f.scripts.OnEvent
+		if fn and (not f.events or f.events[ev]) then
+			local ok, err = pcall(fn, f, ev, ...)
+			if not ok then error("EVENT " .. ev .. ": " .. tostring(err)) end
+		end
+	end
+end
+local function update(dt)
+	local due = TIMERS
+	TIMERS = {}
+	for _, fn in ipairs(due) do pcall(fn) end
+	for _, f in ipairs(ALLFRAMES) do
+		local fn = f.scripts.OnUpdate
+		if fn then pcall(fn, f, dt) end
+	end
+end
+fire("ADDON_LOADED", "RCRotations")
+fire("PLAYER_LOGIN")
+fire("PLAYER_ENTERING_WORLD", true, false)
+for _, fn in ipairs(TIMERS) do pcall(fn) end
+TIMERS = {}
+ns.db.barOnly = false
+-- one target: no other mobs around
+C_NamePlate.GetNamePlates = function() return {} end
+C_NamePlate.GetNamePlateForUnit = function() return nil end
+
+-- game state the scenarios drive
+LEVEL, CP, STEALTH, FORM = 60, 0, false, 0
+NOW = 1000
+CD = {}
+function UnitLevel(u) if u == "player" then return LEVEL end return LEVEL end
+function GetComboPoints() return CP end
+function IsStealthed() return STEALTH end
+local FORMS = { cat = { idx = 1, fid = 1, key = "CatForm" }, bear = { idx = 2, fid = 5, key = "BearForm" },
+	battle = { idx = 1, fid = 17, key = "BattleStance" }, defensive = { idx = 2, fid = 18, key = "DefensiveStance" } }
+local FORM_NOW
+function GetShapeshiftForm() return FORM_NOW and FORM_NOW.idx or 0 end
+function GetShapeshiftFormID() return FORM_NOW and FORM_NOW.fid or nil end
+function GetShapeshiftFormInfo(i)
+	if FORM_NOW and FORM_NOW.idx == i then return 134400, true, true, book[FORM_NOW.key] end
+	return 134400, false, true, nil
+end
+function UnitPower(u, t)
+	if t == 4 then return CP end
+	if t == 3 then return 80 end
+	if t == 1 then return 50 end
+	return 80
+end
+local oldHealth = UnitHealth
+function UnitHealth(u) if u == "player" then return PLAYER_HP or 900 end return oldHealth(u) end
+function UnitPowerMax(u, t) if t == 4 then return 5 end return 100 end
+C_Spell.GetSpellCooldown = function(id)
+	local n = nm(id) or id
+	local c = CD[n]
+	if c and c > NOW then return { startTime = NOW - 0.01, duration = c - NOW + 0.01, isEnabled = true, modRate = 1 } end
+	return { startTime = 0, duration = 0, isEnabled = true, modRate = 1 }
+end
+C_Spell.IsSpellUsable = function(id) return KNOWN[id] == true, false end
+C_Spell.IsSpellHarmful = function(id) local n = nm(id); return n ~= nil and not SELF_OK[n:lower()] end
+-- seconds of cooldown by name, from the addon's own table
+local CDS = {}
+for id, sec in pairs(ns.COOLDOWNS or {}) do local n = nm(id); if n then CDS[n:lower()] = sec end end
+
+local function lname(id) local n = nm(id); return n and n:lower() or ("spell" .. tostring(id)) end
+
+function RUN_SCENARIO(role, level, form, hidden, talents, block)
+	ns.db.simBlock = block and { [block] = true } or nil
+	LEVEL, CP, STEALTH, CD = level, 0, false, {}
+	FORM_NOW = form and FORMS[form] or nil
+	if CLASS_FILE == "WARRIOR" then
+		FORM_NOW = (role == "tank" and level >= 10) and FORMS.defensive or FORMS.battle
+	end
+	PLAYER_HP = (role == "heal") and 500 or 900
+	AURAS = { player = {}, target = {} }
+	if FORM_NOW then table.insert(AURAS.player, { spellId = book[FORM_NOW.key], name = nm(book[FORM_NOW.key]) }) end
+	AURAS_NONE = hidden
+	KNOWN = {}
+	local learn = PYLEARN
+	local function knownAt(id)
+		local n = nm(id)
+		if not n then return false end
+		local lv = learn[n:lower()]
+		if lv == nil then lv = 40 end
+		return lv <= level
+	end
+	for _, id in pairs(book) do if type(id) == "number" and knownAt(id) then KNOWN[id] = true end end
+	local bundled = ns.SimData and ns.SimData.specs and ns.SimData.specs[CLASS_FILE]
+	for _, rot in ipairs(bundled and bundled[0] or {}) do
+		for _, it in ipairs(rot.list or {}) do
+			if it.id and NAMEOF[it.id] and knownAt(it.id) then
+				-- in game only your rank is in the spellbook; the addon finds it by name
+				local n = nm(it.id)
+				local have = false
+				for _, id in pairs(book) do if nm(id) == n then have = true end end
+				if not have then KNOWN[it.id] = true end
+			end
+		end
+	end
+	if ns.API and ns.API.InvalidateSpells then pcall(ns.API.InvalidateSpells, true) end
+	if ns.Sim and ns.Sim.TalentPoints then ns.Sim.TalentPoints = function() return talents end end
+	ns.db.role = role
+	if ns.InvalidateTick then pcall(ns.InvalidateTick) end
+	NOW = NOW + 120
+	local out = { seq = {}, problems = {} }
+	local function prob(s) out.problems[#out.problems + 1] = s end
+	local function top()
+		local q = ns.BuildQueue() or {}
+		for i = 1, 3 do
+			if q[i] and q[i] ~= 6603 then return q[i], q end
+		end
+		return nil, q
+	end
+	-- open: target a mob, out of combat
+	COMBAT, TARGET = false, true
+	fire("PLAYER_TARGET_CHANGED")
+	pcall(ns.Tick)
+	local pre = top()
+	out.pre = pre and nm(pre) or "-"
+	-- stealthed, out of combat (Druid in Cat Form, Rogue)
+	if (form == "cat" and KNOWN[book.Prowl]) or (CLASS_FILE == "ROGUE") then
+		STEALTH = true
+		local st = top()
+		out.stealth = st and nm(st) or "-"
+		if not st or not STEALTH_OPENERS[lname(st)] then
+			prob("stealthed: no opener (got " .. tostring(out.stealth) .. ")")
+		end
+		if pre and lname(pre) ~= "prowl" and lname(pre) ~= "stealth" then
+			prob("out of combat with a target: suggests " .. tostring(out.pre) .. " instead of stealth")
+		end
+		STEALTH = false
+	end
+	COMBAT = true
+	fire("PLAYER_REGEN_DISABLED")
+	fire("PLAYER_ENTER_COMBAT")
+	local last, run, any = nil, 0, false
+	for step = 1, 14 do
+		NOW = NOW + 1.6
+		pcall(ns.Tick)
+		update(0.2)
+		local id, q = top()
+		if id then
+			any = true
+			local n = lname(id)
+			out.seq[#out.seq + 1] = nm(id) or tostring(id)
+			if not KNOWN[id] then prob("suggests " .. tostring(nm(id)) .. " (" .. id .. "), not learned at " .. level) end
+			local fk = FORM_NOW and FORM_NOW.key
+			local cform = fk == "CatForm" and "cat" or (fk == "BearForm" and "bear") or nil
+			if cform == "cat" and DRUIDSPELL[n] and not CAT_OK[n] and not SHIFT[n] then
+				prob("Cat Form: suggests " .. nm(id) .. " (can't cast in Cat Form)")
+			end
+			if cform == "bear" and DRUIDSPELL[n] and not BEAR_OK[n] and not SHIFT[n] then
+				prob("Bear Form: suggests " .. nm(id) .. " (can't cast in Bear Form)")
+			end
+			if n == last then run = run + 1 else last, run = n, 1 end
+			if run >= 3 and AURA_OK[n] then prob(nm(id) .. " suggested again and again while already up") end
+			-- cast it
+			fire("UNIT_SPELLCAST_SENT", "player", "Bandit", "Cast-" .. step, id)
+			fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-" .. step, id)
+			if AURA_OK[n] then
+				local where = SELF_OK[n] and AURAS.player or AURAS.target
+				local dup = false
+				for _, a in ipairs(where) do if a.name == nm(id) then dup = true end end
+				if not dup then table.insert(where, { spellId = id, name = nm(id), harmful = not SELF_OK[n] }) end
+			end
+			if CLASS_FILE == "DRUID" then
+				if n == "cat form" then FORM_NOW = FORMS.cat elseif n == "bear form" or n == "dire bear form" then FORM_NOW = FORMS.bear end
+			end
+			if CDS[n] and CDS[n] > 1.5 then CD[nm(id)] = NOW + CDS[n] end
+			if FINISH[n] then CP = 0 elseif CLASS_FILE == "ROGUE" or cform == "cat" then CP = math.min(5, CP + 1) end
+			fire("UNIT_AURA", "target"); fire("UNIT_AURA", "player")
+		else
+			out.seq[#out.seq + 1] = "·"
+		end
+	end
+	if not any then prob("nothing suggested in combat") end
+	COMBAT = false
+	fire("PLAYER_REGEN_ENABLED")
+	return out
+end
+
+function ROLES()
+	local roles, seen = {}, {}
+	for i = 1, 8 do
+		local r = ns.db.role or "damage"
+		if seen[r] then break end
+		seen[r] = true
+		roles[#roles + 1] = r
+		pcall(ns.CycleRole)
+	end
+	return roles
+end
+function ACTIVE_LIST()
+	local rot = ns.Sim and ns.Sim.Current and ns.Sim.Current()
+	return rot and rot.name or ("built-in " .. tostring(ns.ActiveSpec and ns.ActiveSpec()))
+end
+"""
+
+
+def lua_set(L, items):
+    t = L.table()
+    for x in items:
+        t[x] = True
+    return t
+
+
+def run_class(cls, cid):
+    names = json.load(open(os.path.join(ROOT, "tools", "fixtures", "forever_spell_names.json"), encoding="utf-8"))
+    L = lupa_mod.LuaRuntime(unpack_returned_tuples=True)
+    g = L.globals()
+    g.ADDON_DIR = ROOT
+    g.TOC_FILE = "RCRotations_Camelot.toc"
+    g.BUILD_TOC = 16001
+    g.CLASS_FILE = cls
+    g.CLASS_ID = cid
+    g.NO_SECRETS_WANTED = False
+    g.PYNAMES = L.table_from({int(k): v for k, v in names["ids"].items()})
+    g.PYALL = L.table_from(names["names"])
+    g.PYLEARN = L.table_from(LEARN[cls])
+    g.OVERRIDE = L.table_from(NAME_OVERRIDE)
+    g.AURA_OK = lua_set(L, AURA_SPELLS)
+    g.SELF_OK = lua_set(L, SELF_SPELLS)
+    g.FINISH = lua_set(L, FINISHERS)
+    g.STEALTH_OPENERS = lua_set(L, STEALTH_OPENERS)
+    g.CAT_OK = lua_set(L, CAT)
+    g.BEAR_OK = lua_set(L, BEAR)
+    g.SHIFT = lua_set(L, {"cat form", "bear form", "dire bear form", "moonkin form"})
+    g.DRUIDSPELL = lua_set(L, set(LEARN["DRUID"]) | CAT | BEAR) if cls == "DRUID" else L.table()
+    L.execute(open(os.path.join(ROOT, "tools", "forever_env.lua"), encoding="utf-8").read() + "\n" + LUA)
+    roles = list(g.ROLES().values())
+    results = []
+    tal_for = {"DRUID": {"damage": [0, 1, 0]}, }
+    for role in roles:
+        forms = [None]
+        if cls == "DRUID" and role != "heal":
+            forms = [None, "cat", "bear"]
+        for form in forms:
+            for level in LEVELS:
+                if form == "cat" and level < 20:
+                    continue
+                if form == "bear" and level < 10:
+                    continue
+                pts = max(0, level - 9)
+                if cls == "DRUID":
+                    tal = [0, pts, 0] if form else [pts, 0, 0]
+                else:
+                    tal = [pts, 0, 0]
+                variants = [(False, None), (True, None)]
+                if form == "cat":
+                    variants.append((True, 9907))  # Faerie Fire switched off (a player's report)
+                for hidden, block in variants:
+                    out = g.RUN_SCENARIO(role, level, form, hidden, L.table_from(tal), block)
+                    lst = g.ACTIVE_LIST()
+                    seq = [out.seq[i] for i in range(1, len(out.seq) + 1)]
+                    probs = [out.problems[i] for i in range(1, len(out.problems) + 1)]
+                    results.append(dict(role=role + ("/noFF" if block else ""), form=form or "", level=level, hidden=hidden, list=lst,
+                                        pre=out.pre, stealth=out.stealth, seq=seq, problems=probs))
+    return results
+
+
+def main():
+    total = bad = 0
+    for cls, cid in CLASSES:
+        if ONLY and cls not in ONLY:
+            continue
+        try:
+            res = run_class(cls, cid)
+        except Exception as e:  # noqa: BLE001
+            print("ERROR %s %s" % (cls, str(e)[:800]))
+            bad += 1
+            continue
+        for r in res:
+            total += 1
+            # one problem line per scenario, deduped
+            tag = "%s %s%s lvl%d %s [%s]" % (cls, r["role"], ("/" + r["form"]) if r["form"] else "", r["level"],
+                                           "hidden" if r["hidden"] else "visible", r["list"])
+            probs = list(dict.fromkeys(r["problems"]))
+            if probs:
+                bad += 1
+                print("FAIL " + tag + ": " + "; ".join(probs))
+            if probs or (VERBOSE and (r["level"] in VLEVELS)):
+                if not probs:
+                    print("     " + tag)
+                print("     open: %s%s | %s" % (r["pre"], (" | stealthed: %s" % r["stealth"]) if r["stealth"] else "",
+                                             " > ".join(r["seq"])))
+    print("%d scenarios, %d with problems" % (total, bad))
+    sys.exit(1 if bad else 0)
+
+
+if __name__ == "__main__":
+    main()

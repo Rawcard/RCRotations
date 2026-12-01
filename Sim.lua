@@ -376,7 +376,26 @@ end
 
 -- Find an aura by spell ID (or, failing that, by spell name).
 local heldPlayerAura, heldTargetAura
+local findAuraRaw
 local function findAura(id, unit, mine)
+	unit = unit or "player"
+	-- forms, stances and stealth: from the form API (Forever hides buffs in combat)
+	if unit == "player" and API.FormState then
+		local inForm = API.FormState(id)
+		if inForm ~= nil then
+			return inForm and { id = id, count = 1, expires = 0, duration = 0 } or nil
+		end
+	end
+	local a = findAuraRaw(id, unit, mine)
+	if a == nil and Sim.AuraAlias then
+		local other = Sim.AuraAlias(id)
+		if other then
+			a = findAuraRaw(other, unit, mine)
+		end
+	end
+	return a
+end
+function findAuraRaw(id, unit, mine)
 	unit = unit or "player"
 	-- WoW Forever in combat: your buffs may be hidden or not given at all, so
 	-- your seal (and Unsealed Wrath echoes) come from what you cast
@@ -419,10 +438,15 @@ end
 
 -- WoW Forever hides your buffs in combat: are they hidden right now?
 local function playerAurasHidden()
-	for _, a in ipairs(scanAuras("player", "HELPFUL")) do
+	local list = scanAuras("player", "HELPFUL")
+	for _, a in ipairs(list) do
 		if a.id == nil and a.name == nil then
 			return true
 		end
+	end
+	-- Forever in combat may give no aura list at all
+	if #list == 0 and ns.GAME == "forever" and inCombat() then
+		return true
 	end
 	return false
 end
@@ -481,6 +505,17 @@ heldTargetAura = function(id)
 	if ok and up then
 		left = tonumber(left) or 0
 		return { id = id, count = 1, expires = (left > 0 and left < 9000) and (GetTime() + left) or 0, duration = 0 }
+	end
+	-- no aura list at all: the debuff you just cast on this target still counts
+	if API.HeldHarmful then
+		local okH, held = pcall(API.HeldHarmful, id)
+		local rid = not (okH and held) and resolve(id)
+		if not (okH and held) and rid and rid ~= id then
+			okH, held = pcall(API.HeldHarmful, rid)
+		end
+		if okH and held then
+			return { id = id, count = 1, expires = 0, duration = 0 }
+		end
 	end
 	return nil
 end
@@ -1194,8 +1229,10 @@ V.auraNumStacks = function(n)
 	return a and a.count or 0
 end
 V.auraShouldRefresh = function(n)
-	local mine = n.unit == "target"
-	local a = findAura(n.id, n.unit, mine)
+	-- WoWSims: an aura kept up on the target (Faerie Fire, Sunder Armor,
+	-- Demoralizing Shout...). Its unit is who casts it, not where it sits; a
+	-- buff on you still counts.
+	local a = findAura(n.id, "target") or findAura(n.id, "player")
 	if not a then
 		return true
 	end
@@ -1350,6 +1387,22 @@ function Sim.AutoPick(list, token)
 		return nil
 	end
 	local level = num(call(UnitLevel, "player"), 60)
+	-- a Druid in Cat or Bear Form: that form's rotation (below level 20 the
+	-- starter is a caster one, so the built-in cat/bear list instead)
+	local form = token == "DRUID" and Sim.DruidForm and Sim.DruidForm()
+	if form == "cat" or form == "bear" then
+		if level < Sim.STARTER_LEVEL then
+			return nil
+		end
+		local want2 = form == "cat" and "damage" or "tank"
+		for _, rot in ipairs(list or {}) do
+			if not rot.starter and not rot.imported and not rot.workshop and rot.role == want2
+				and (rot.file or ""):find(form == "cat" and "feralcat" or "feralbear", 1, true) then
+				return rot
+			end
+		end
+		return nil
+	end
 	if starter and level < Sim.STARTER_LEVEL then
 		return starter
 	end
@@ -1740,6 +1793,158 @@ local function stanceSlots()
 end
 Sim.StanceSlots = stanceSlots
 
+-- Druid forms. WoW Forever answers "usable" for any spell, so the form is
+-- checked here: in Cat Form only cat abilities, in Bear Form only bear ones,
+-- and no cat or bear ability in caster form. Faerie Fire becomes Faerie Fire
+-- (Feral) in a form.
+local DRUID_CAT = { "Claw", "Shred", "Rake", "Rip", "FerociousBite", "TigersFury", "Ravage", "Pounce", "Prowl",
+	"FaerieFireFeral", "FeralChargeCat", "MangleCat", "Berserk", "Cower", "Dash" }
+local DRUID_BEAR = { "Maul", "Swipe", "Growl", "DemoralizingRoar", "Bash", "Enrage", "FrenziedRegen",
+	"FaerieFireFeral", "FeralCharge", "MangleBear", "Lacerate", "Berserk" }
+local DRUID_SHIFT = { "CatForm", "BearForm", "DireBear", "Moonkin" }
+local druidSets
+local function rawNameKey(id)
+	local n = id and API.SpellName and API.SpellName(id)
+	return type(n) == "string" and n:lower() or nil
+end
+local function buildDruidSets()
+	if druidSets then
+		return druidSets
+	end
+	local D = ns.Spell and ns.Spell.Druid or {}
+	local sets = { cat = {}, bear = {}, shift = {}, all = {} }
+	local function add(set, keys)
+		for _, k in ipairs(keys) do
+			local n = rawNameKey(D[k])
+			if n then
+				set[n] = true
+			end
+		end
+	end
+	add(sets.cat, DRUID_CAT)
+	add(sets.bear, DRUID_BEAR)
+	-- Forever's own feral abilities (not in the spell table)
+	for _, n in ipairs({ "primal bite", "mangle", "berserk" }) do
+		sets.cat[n], sets.bear[n], sets.all[n] = true, true, true
+	end
+	for _, n in ipairs({ "lacerate", "challenging roar" }) do
+		sets.bear[n], sets.all[n] = true, true
+	end
+	add(sets.shift, DRUID_SHIFT)
+	for _, id in pairs(D) do
+		local n = rawNameKey(id)
+		if n then
+			sets.all[n] = true
+		end
+	end
+	sets.ff = rawNameKey(D.FaerieFire)
+	sets.fff = rawNameKey(D.FaerieFireFeral)
+	druidSets = sets
+	return sets
+end
+
+-- "cat", "bear" or "caster" (nil: not a Druid)
+function Sim.DruidForm()
+	local token = ns.ClassToken and ns.ClassToken()
+	if token ~= "DRUID" then
+		return nil
+	end
+	local D = ns.Spell and ns.Spell.Druid or {}
+	if API.FormState and API.FormState(D.CatForm) then
+		return "cat"
+	end
+	if API.FormState and (API.FormState(D.BearForm) or API.FormState(D.DireBear)) then
+		return "bear"
+	end
+	return "caster"
+end
+
+function Sim.FormOk(id)
+	local form = Sim.DruidForm()
+	if not form then
+		return true
+	end
+	local sets = buildDruidSets()
+	local n = rawNameKey(id)
+	if not n or not sets.all[n] or sets.shift[n] then
+		return true
+	end
+	if form == "cat" then
+		return sets.cat[n] == true
+	elseif form == "bear" then
+		return sets.bear[n] == true
+	end
+	return not sets.cat[n] and not sets.bear[n]
+end
+
+-- the spell a line means in your current form (Faerie Fire in Cat Form)
+function Sim.FormSwap(id)
+	local form = Sim.DruidForm()
+	if form ~= "cat" and form ~= "bear" then
+		return nil
+	end
+	local sets = buildDruidSets()
+	if sets.ff and rawNameKey(id) == sets.ff then
+		return ns.Spell.Druid.FaerieFireFeral
+	end
+	return nil
+end
+
+-- Faerie Fire and Faerie Fire (Feral) are the same debuff for a rotation
+function Sim.AuraAlias(id)
+	local token = ns.ClassToken and ns.ClassToken()
+	if token ~= "DRUID" then
+		return nil
+	end
+	local sets = buildDruidSets()
+	local n = rawNameKey(id)
+	if n and n == sets.ff then
+		return ns.Spell.Druid.FaerieFireFeral
+	elseif n and n == sets.fff then
+		return ns.Spell.Druid.FaerieFire
+	end
+	return nil
+end
+
+-- Stealth openers. WoWSims fights start in combat, so its rotations never
+-- Prowl or Stealth. With a hostile target: out of combat, suggest stealth;
+-- while stealthed, the opener.
+function Sim.Opener(token, rot)
+	-- a Druid tank rotation out of Bear Form: shift first (WoWSims starts in it)
+	if token == "DRUID" and rot and rot.role == "tank" and Sim.DruidForm() ~= "bear" then
+		local D = ns.Spell.Druid
+		return { D.DireBear, D.BearForm }
+	end
+	if not (API.Hostile and API.Hostile()) then
+		return nil
+	end
+	local stealthed = IsStealthed and call(IsStealthed)
+	if issecretvalue and issecretvalue(stealthed) then
+		stealthed = nil
+	end
+	if token == "DRUID" then
+		if Sim.DruidForm() ~= "cat" then
+			return nil
+		end
+		local D = ns.Spell.Druid
+		if stealthed then
+			return { D.Ravage, D.Pounce, D.Shred, D.Rake, D.Claw }
+		end
+		if not inCombat() then
+			return { D.Prowl }
+		end
+	elseif token == "ROGUE" then
+		local R = ns.Spell.Rogue
+		if stealthed then
+			return { R.CheapShot, R.Ambush, R.Garrote, R.SinisterStrike }
+		end
+		if not inCombat() then
+			return { R.Stealth }
+		end
+	end
+	return nil
+end
+
 local function onBar(id)
 	if ns.db and ns.db.barOnly == false then
 		return true
@@ -1832,6 +2037,22 @@ function Sim.BuildQueue(rot)
 			Sim.NoteError(errSeal, 0, { id = "seal" })
 		end
 	end
+	if #q == 0 and ns.GAME == "forever" and not (ns.db and ns.db.simOpeners == false) then
+		local okO, errO = pcall(function()
+			for _, id in ipairs(Sim.Opener(token, rot) or {}) do
+				local rid = id and resolve(id)
+				if rid and not seen[rid] and not Sim.IsBlocked(id, rid) and canCast(rid) and onBar(rid) then
+					q[1] = rid
+					seen[rid] = true
+					q.opener = true
+					return
+				end
+			end
+		end)
+		if not okO then
+			Sim.NoteError(errO, 0, { id = "opener" })
+		end
+	end
 	-- One line that errors (an API Forever answers oddly) must not empty the
 	-- whole queue: it's skipped, and /rcr why shows the error.
 	local stop = false
@@ -1851,8 +2072,9 @@ function Sim.BuildQueue(rot)
 				q.cancel[rid] = true
 			end
 		elseif item.id then
-			local rid = resolve(item.id)
-			if rid and not seen[rid] and not furyOff(item.id, rid) and not Sim.IsBlocked(item.id, rid) and canCast(rid) and onBar(rid) and test(item.c) then
+			local id = Sim.FormSwap(item.id) or item.id
+			local rid = resolve(id)
+			if rid and not seen[rid] and Sim.FormOk(rid) and not furyOff(id, rid) and not Sim.IsBlocked(item.id, rid) and not Sim.IsBlocked(id, rid) and canCast(rid) and onBar(rid) and test(item.c) then
 				q[#q + 1] = rid
 				seen[rid] = true
 			end
@@ -1956,8 +2178,9 @@ function Sim.FillComingUp(list, q, seen, lookahead)
 	local soon = {}
 	for _, item in ipairs(list) do
 		if item.id and not item.hold then
-			local rid = resolve(item.id)
-			if rid and not seen[rid] and not furyOff(item.id, rid) and not Sim.IsBlocked(item.id, rid) and onBar(rid) then
+			local id = Sim.FormSwap(item.id) or item.id
+			local rid = resolve(id)
+			if rid and not seen[rid] and Sim.FormOk(rid) and not furyOff(id, rid) and not Sim.IsBlocked(item.id, rid) and onBar(rid) then
 				local cd = cooldownRemain(rid)
 				local usable = ns.GAME == "forever" or usableNow(rid) ~= false
 				if cd > 0 and cd <= lookahead and usable and test(item.c) then

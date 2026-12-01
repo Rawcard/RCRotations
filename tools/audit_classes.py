@@ -334,6 +334,9 @@ function RUN_SCENARIO(role, level, form, hidden, talents, block, secretPower)
 			if cform == "bear" and DRUIDSPELL[n] and not BEAR_OK[n] and not SHIFT[n] then
 				prob("Bear Form: suggests " .. nm(id) .. " (can't cast in Bear Form)")
 			end
+			if cform == "cat" and CP >= 5 and (n == "claw" or n == "shred" or n == "rake") then
+				prob("5 combo points but suggests " .. nm(id) .. " (no finisher)")
+			end
 			if n == last then run = run + 1 else last, run = n, 1 end
 			if run >= 3 and AURA_OK[n] then prob(nm(id) .. " suggested again and again while already up") end
 			-- cast it
@@ -358,7 +361,7 @@ function RUN_SCENARIO(role, level, form, hidden, talents, block, secretPower)
 				local c = C_Spell.GetSpellPowerCost(id)
 				ENERGY = math.max(0, (ENERGY or 80) - ((c[1] and c[1].cost) or 0))
 			end
-			if FINISH[n] then CP = 0 elseif CLASS_FILE == "ROGUE" or cform == "cat" then CP = math.min(5, CP + 1) end
+			if FINISH[n] then CP = 0 elseif BUILDERS[n] then CP = math.min(5, CP + 1) end
 			fire("UNIT_AURA", "target"); fire("UNIT_AURA", "player")
 		else
 			local s1 = q and q[1] and q.soon and q.soon[q[1]] and nm(q[1])
@@ -426,6 +429,9 @@ def run_class(cls, cid):
     g.AURA_OK = lua_set(L, AURA_SPELLS)
     g.SELF_OK = lua_set(L, SELF_SPELLS)
     g.FINISH = lua_set(L, FINISHERS)
+    g.BUILDERS = lua_set(L, {"claw", "shred", "rake", "ravage", "pounce", "mangle", "primal bite", "sinister strike",
+                             "backstab", "gouge", "garrote", "hemorrhage", "ghostly strike", "cheap shot", "ambush",
+                             "mutilate", "shank"})
     g.STEALTH_OPENERS = lua_set(L, STEALTH_OPENERS)
     g.CAT_OK = lua_set(L, CAT)
     g.BEAR_OK = lua_set(L, BEAR)

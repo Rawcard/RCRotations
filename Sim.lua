@@ -2234,7 +2234,76 @@ function Sim.BuildQueue(rot)
 			end
 		end
 	end
+	local okF, errF = pcall(Sim.CatFinisher, token, q, seen)
+	if not okF then
+		Sim.NoteError(errF)
+	end
 	return q
+end
+
+-- Feral at 5 combo points. The WoWSims cat rotation is built for long boss
+-- fights with Predatory Discipline: without that talent, once Rip is up it
+-- never spends combo points (Claw at 5 points wastes them), and Rip on a mob
+-- that's nearly dead is wasted too. So at 5 points: Rip if it's not on the
+-- target (and the target has more than a third of its health), otherwise
+-- Ferocious Bite (Rip until Bite is learned at 32).
+function Sim.CatFinisher(token, q, seen)
+	if ns.GAME ~= "forever" or token ~= "DRUID" or Sim.DruidForm() ~= "cat" then
+		return
+	end
+	if ns.db and ns.db.simCatFinisher == false then
+		return
+	end
+	if V.currentComboPoints() < 5 then
+		return
+	end
+	local first = q[1]
+	local kind = first and comboKindOf(first)
+	if kind == 0 then
+		return -- already a finisher
+	end
+	-- something else first that isn't a builder (Faerie Fire, Tiger's Fury, a racial): leave it
+	if first and kind ~= 1 and not (q.soon and q.soon[first]) then
+		return
+	end
+	local D = ns.Spell.Druid
+	local rip, bite = resolve(D.Rip), resolve(D.FerociousBite)
+	if rip and Sim.IsBlocked(D.Rip, rip) then
+		rip = nil
+	end
+	if bite and Sim.IsBlocked(D.FerociousBite, bite) then
+		bite = nil
+	end
+	local ripUp = findAura(D.Rip, "target", true) ~= nil
+	local h = healthFrac("target")
+	local lowMob = type(h) == "number" and h > 0 and h < 0.35
+	local fin
+	if rip and not ripUp and not (lowMob and bite) then
+		fin = rip
+	elseif bite then
+		fin = bite
+	end
+	if not fin then
+		return
+	end
+	for i = #q, 1, -1 do
+		if q[i] == fin then
+			table.remove(q, i)
+		end
+	end
+	table.insert(q, 1, fin)
+	seen[fin] = true
+	while #q > 3 do
+		table.remove(q)
+	end
+	if q.soon then
+		q.soon[fin] = nil
+	end
+	local cost = energyCost(fin)
+	if cost > power("energy") then
+		q.soon = q.soon or {}
+		q.soon[fin] = true
+	end
 end
 
 -- /rcr why: each rotation line and what stopped it

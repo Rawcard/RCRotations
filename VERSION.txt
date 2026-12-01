@@ -1,4 +1,13 @@
-1.5.29
+1.5.30
+
+# 1.5.30
+
+- Feral finishers at 5 combo points. The WoWSims cat rotation is made for long boss fights with
+  the Predatory Discipline talent; without it, once Rip was up it never spent combo points and
+  kept suggesting Claw at 5. Now at 5 combo points it suggests Rip if Rip isn't on the target,
+  otherwise Ferocious Bite (from level 32). On a mob under a third of its health it skips Rip
+  and uses Ferocious Bite. If you don't have enough energy yet, the finisher shows as "coming
+  up" so you pool for it.
 
 # 1.5.29
 

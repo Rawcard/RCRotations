@@ -2,6 +2,12 @@
 local addonName, ns = ...
 ns.CHANGELOG = {
 	{
+		version = "1.5.30",
+		items = {
+			"Feral finishers at 5 combo points. The WoWSims cat rotation is made for long boss fights with the Predatory Discipline talent; without it, once Rip was up it never spent combo points and kept suggesting Claw at 5. Now at 5 combo points it suggests Rip if Rip isn't on the target, otherwise Ferocious Bite (from level 32). On a mob under a third of its health it skips Rip and uses Ferocious Bite. If you don't have enough energy yet, the finisher shows as \"coming up\" so you pool for it.",
+		},
+	},
+	{
 		version = "1.5.29",
 		items = {
 			"New characters start on Auto. A new character used to copy everything from your other characters, including their rotation choices and role, so a new Warrior could start on another Warrior's rotation. It still copies your settings (size, position, options), but the rotation is left on Auto: the starter rotation below level 20, then the one closest to its talents. It stays on Auto until you pick a rotation for it (/rcr apl).",
@@ -18,12 +24,6 @@ ns.CHANGELOG = {
 			"Rogue: Stealth out of combat with a hostile target, then Cheap Shot, Ambush or Garrote.",
 			"WoW Forever in combat with no aura list at all: debuffs you just cast (Faerie Fire, Demoralizing Roar...) and buffs you just cast (Battle Shout, Lightning Shield...) still count as up, so they aren't suggested again every global cooldown.",
 			"Checked every class and spec at levels 10, 20, 40 and 60 with a new test (tools/audit_classes.py).",
-		},
-	},
-	{
-		version = "1.5.27",
-		items = {
-			"Seal twist tracker: it now tracks the echoes of whatever seal you have up, not just Command and Righteousness. Seal of Wisdom, Light, Justice (and Fury) show their stored echoes out of 3 in their own color, with SWAP once all 3 are stored (a hit with any other seal spends them, each with that seal's chance to go off: a burst of mana from Wisdom, healing from Light). Seal of the Crusader stores no echoes, so the tracker says so.",
 		},
 	},
 }

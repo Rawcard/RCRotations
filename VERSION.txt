@@ -1,4 +1,12 @@
-1.5.27
+1.5.28
+
+# 1.5.28
+
+- Name-only enemy plates: the game only makes nameplates within 60 yards on Forever, but the name
+  it writes over a unit's head (the one you see on your party from across the map, with its raid
+  symbol) reaches much further. With name-only plates on, enemy overhead names are now turned on
+  too, so enemies show by name from far away and switch to the name-only plate up close. Your own
+  settings come back when you turn name-only plates off. `/rcr farnames` turns this part off.
 
 # 1.5.27
 

@@ -1254,6 +1254,12 @@ SlashCmdList.RCROT = function(msg)
 		if ns.Plates and ns.Plates.Apply then
 			pcall(ns.Plates.Apply)
 		end
+	elseif msg == "farnames" then
+		ns.db.farNames = (ns.db.farNames == false)
+		ns.Print("enemy names from far away (with name-only plates) " .. (ns.db.farNames and "on" or "off"))
+		if ns.Plates and ns.Plates.Apply then
+			pcall(ns.Plates.Apply)
+		end
 	elseif msg == "plateclick" then
 		ns.db.plateClickThrough = not (ns.db.plateClickThrough == true)
 		ns.Print("click the enemy's name to target: " .. (ns.db.plateClickThrough and "off (click the mob itself)" or "on"))

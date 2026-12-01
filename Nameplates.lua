@@ -21,6 +21,31 @@ local HIDDEN = {
 	nameplateMaxDistance = "60",
 }
 
+-- Nameplates stop at the game's nameplate distance (60 yards on Forever), but
+-- the name the game writes over a unit's head (the same one you see on your
+-- party far across the map, with its raid symbol) goes much further. With
+-- name-only plates on, enemy overhead names are turned on too, so enemies
+-- show by name from far away and switch to the name-only plate up close.
+-- /rcr farnames turns this part off.
+local FAR_NAMES = {
+	UnitNameHostleNPC = "1", -- the game's own spelling
+	UnitNameEnemyPlayerName = "1",
+}
+
+local function wanted()
+	local t = {}
+	for k, v in pairs(HIDDEN) do
+		t[k] = v
+	end
+	if not (ns.db and ns.db.farNames == false) then
+		for k, v in pairs(FAR_NAMES) do
+			t[k] = v
+		end
+	end
+	return t
+end
+Plates.FAR_NAMES = FAR_NAMES
+
 local pending
 
 local function getCVar(name)
@@ -618,9 +643,10 @@ function Plates.Apply()
 	pending = false
 	-- Test builds of 1.5.0 also set the nameplate alpha settings to 0, which hid
 	-- names too. Put those back from the saved copy.
+	local want = wanted()
 	if ns.db.plateBackup then
 		for name, value in pairs(ns.db.plateBackup) do
-			if HIDDEN[name] == nil then
+			if want[name] == nil then
 				setCVar(name, value)
 				ns.db.plateBackup[name] = nil
 			end
@@ -629,12 +655,12 @@ function Plates.Apply()
 	if on() then
 		ns.db.plateBackup = ns.db.plateBackup or {}
 		-- remember your own value of each setting first (also ones added later)
-		for name in pairs(HIDDEN) do
+		for name in pairs(want) do
 			if ns.db.plateBackup[name] == nil then
 				ns.db.plateBackup[name] = getCVar(name)
 			end
 		end
-		for name, value in pairs(HIDDEN) do
+		for name, value in pairs(want) do
 			setCVar(name, value)
 		end
 	elseif ns.db.plateBackup then

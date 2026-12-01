@@ -1369,8 +1369,47 @@ def run(cls, cid, no_secrets=False):
     return roles, str(r.missing), str(r.list), int(r.flash), buffs
 
 
+NEW_TOON = r"""
+-- an account that already has a Warrior on a picked rotation
+RCRotationsDB = { simPick = { ["WARRIOR:0"] = "picked.json" }, role = "tank", scale = 1.3 }
+RCRotationsCharDB = nil
+local ns = {}
+for line in io.lines(ADDON_DIR .. "/" .. TOC_FILE) do
+	line = line:gsub("\r", "")
+	if line:match("%.lua$") then
+		local chunk = assert(loadfile(ADDON_DIR .. "/" .. line))
+		chunk("RCRotations", ns)
+	end
+end
+for _, f in ipairs(ALLFRAMES) do
+	local fn = f.scripts.OnEvent
+	if fn and (not f.events or f.events.ADDON_LOADED) then pcall(fn, f, "ADDON_LOADED", "RCRotations") end
+end
+NT_PICK = ns.db.simPick and ns.db.simPick["WARRIOR:0"] or "none"
+NT_ROLE = tostring(ns.db.role)
+NT_SCALE = ns.db.scale
+"""
+
+
+def new_toon_check():
+    """A new character starts on Auto, not on another character's pick."""
+    L = lupa_mod.LuaRuntime(unpack_returned_tuples=True)
+    g = L.globals()
+    g.ADDON_DIR = ROOT
+    g.TOC_FILE = "RCRotations_Camelot.toc"
+    g.BUILD_TOC = 16001
+    g.CLASS_FILE = "WARRIOR"
+    g.CLASS_ID = 1
+    g.NO_SECRETS_WANTED = False
+    L.execute(open(os.path.join(ROOT, "tools", "forever_env.lua"), encoding="utf-8").read() + "\n" + NEW_TOON)
+    ok = g.NT_PICK == "none" and g.NT_ROLE != "tank" and g.NT_SCALE == 1.3
+    print("%s new character starts on Auto (pick %s, role %s, scale kept %s)" % (
+        "OK  " if ok else "FAIL", g.NT_PICK, g.NT_ROLE, g.NT_SCALE))
+    return ok
+
+
 def main():
-    failed = 0
+    failed = 0 if new_toon_check() else 1
     allmissing = set()
     for cls, cid in CLASSES:
         try:

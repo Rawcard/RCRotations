@@ -32,7 +32,7 @@ ONLY = [a.upper() for a in sys.argv[1:] if not a.startswith("-")]
 
 CLASSES = [("WARRIOR", 1), ("PALADIN", 2), ("HUNTER", 3), ("ROGUE", 4), ("PRIEST", 5),
            ("SHAMAN", 7), ("MAGE", 8), ("WARLOCK", 9), ("DRUID", 11)]
-LEVELS = [10, 20, 40, 60]
+LEVELS = [int(x) for x in os.environ.get("AUDIT_LEVELS", "10,20,40,60").split(",")]
 
 # Level each spell is learned (Classic trainer levels; talents at the level the
 # tree reaches them). Anything not listed counts as level 40.
@@ -41,7 +41,7 @@ LEARN = {
               "entangling roots": 8, "bear form": 10, "demoralizing roar": 10, "growl": 10, "maul": 10, "regrowth": 12,
               "enrage": 12, "bash": 14, "swipe": 16, "faerie fire": 18, "cat form": 20, "claw": 20, "prowl": 20,
               "rip": 20, "starfire": 20, "shred": 22, "rake": 24, "tiger's fury": 24, "dash": 26, "cower": 28,
-              "faerie fire (feral)": 30, "ferocious bite": 32, "ravage": 32, "pounce": 36, "frenzied regeneration": 36,
+              "faerie fire (feral)": 99, "ferocious bite": 32, "ravage": 32, "pounce": 36, "frenzied regeneration": 36,
               "hurricane": 40, "innervate": 40, "dire bear form": 40, "feral charge": 20, "feral charge cat": 20,
               "insect swarm": 30, "nature's grasp": 10, "barkskin": 44, "tranquility": 30, "swiftmend": 40,
               "moonkin form": 40, "nature's swiftness": 30, "elune's light": 99},
@@ -111,9 +111,9 @@ SELF_SPELLS = {
 FINISHERS = {"rip", "ferocious bite", "eviscerate", "slice and dice", "rupture", "kidney shot", "expose armor"}
 STEALTH_OPENERS = {"ravage", "pounce", "shred", "rake", "claw", "ambush", "cheap shot", "garrote", "sinister strike"}
 # Druid spells each form can cast
-CAT = {"claw", "shred", "rake", "rip", "ferocious bite", "tiger's fury", "ravage", "pounce", "prowl",
+CAT = {"faerie fire", "claw", "shred", "rake", "rip", "ferocious bite", "tiger's fury", "ravage", "pounce", "prowl",
        "faerie fire (feral)", "feral charge cat", "mangle (cat)", "mangle", "berserk", "cower", "dash"}
-BEAR = {"maul", "swipe", "growl", "demoralizing roar", "bash", "enrage", "frenzied regeneration",
+BEAR = {"faerie fire", "maul", "swipe", "growl", "demoralizing roar", "bash", "enrage", "frenzied regeneration",
         "faerie fire (feral)", "feral charge", "mangle (bear)", "mangle", "lacerate", "berserk"}
 # Data keys whose game name a plain split of the key doesn't give
 NAME_OVERRIDE = {"FaerieFireFeral": "Faerie Fire (Feral)", "Moonkin": "Moonkin Form", "DireBear": "Dire Bear Form",
@@ -188,7 +188,7 @@ LEVEL, CP, STEALTH, FORM = 60, 0, false, 0
 NOW = 1000
 CD = {}
 function UnitLevel(u) if u == "player" then return LEVEL end return LEVEL end
-function GetComboPoints() return CP end
+function GetComboPoints() if SECRET_POWER and COMBAT then return NEWSECRET(CP) end return CP end
 function IsStealthed() return STEALTH end
 local FORMS = { cat = { idx = 1, fid = 1, key = "CatForm" }, bear = { idx = 2, fid = 5, key = "BearForm" },
 	battle = { idx = 1, fid = 17, key = "BattleStance" }, defensive = { idx = 2, fid = 18, key = "DefensiveStance" } }
@@ -200,8 +200,8 @@ function GetShapeshiftFormInfo(i)
 	return 134400, false, true, nil
 end
 function UnitPower(u, t)
-	if t == 4 then return CP end
-	if t == 3 then return 80 end
+	if t == 4 then return SECRET_POWER and COMBAT and NEWSECRET(CP) or CP end
+	if t == 3 then return SECRET_POWER and NEWSECRET(ENERGY or 80) or (ENERGY or 80) end
 	if t == 1 then return 50 end
 	return 80
 end
@@ -214,17 +214,29 @@ C_Spell.GetSpellCooldown = function(id)
 	if c and c > NOW then return { startTime = NOW - 0.01, duration = c - NOW + 0.01, isEnabled = true, modRate = 1 } end
 	return { startTime = 0, duration = 0, isEnabled = true, modRate = 1 }
 end
+C_Spell.GetSpellPowerCost = function(id)
+	local n = (nm(id) or ""):lower()
+	local cost = ({ claw = 45, shred = 60, rake = 40, rip = 30, ["ferocious bite"] = 35, ravage = 60, pounce = 50 })[n]
+	if cost then return { { type = 3, cost = cost } } end
+	return {}
+end
 C_Spell.IsSpellUsable = function(id) return KNOWN[id] == true, false end
 C_Spell.IsSpellHarmful = function(id) local n = nm(id); return n ~= nil and not SELF_OK[n:lower()] end
 -- seconds of cooldown by name, from the addon's own table
 local CDS = {}
 for id, sec in pairs(ns.COOLDOWNS or {}) do local n = nm(id); if n then CDS[n:lower()] = sec end end
 
+-- cooldowns the addon's table doesn't have (the game tells it in play)
+for n, sec in pairs({ premeditation = 60, vanish = 300, ["adrenaline rush"] = 300, preparation = 600,
+	["blood fury"] = 120, berserking = 180, ["elune's light"] = 180, evasion = 300, sprint = 300, ["death mark"] = 60 }) do
+	CDS[n] = CDS[n] or sec
+end
 local function lname(id) local n = nm(id); return n and n:lower() or ("spell" .. tostring(id)) end
 
-function RUN_SCENARIO(role, level, form, hidden, talents, block)
+function RUN_SCENARIO(role, level, form, hidden, talents, block, secretPower)
+	SECRET_POWER = secretPower or ENV_SECRET_POWER
 	ns.db.simBlock = block and { [block] = true } or nil
-	LEVEL, CP, STEALTH, CD = level, 0, false, {}
+	LEVEL, CP, STEALTH, CD, ENERGY = level, 0, false, {}, 80
 	FORM_NOW = form and FORMS[form] or nil
 	if CLASS_FILE == "WARRIOR" then
 		FORM_NOW = (role == "tank" and level >= 10) and FORMS.defensive or FORMS.battle
@@ -243,6 +255,16 @@ function RUN_SCENARIO(role, level, form, hidden, talents, block)
 		return lv <= level
 	end
 	for _, id in pairs(book) do if type(id) == "number" and knownAt(id) then KNOWN[id] = true end end
+	-- racials only for the race being tested (AUDIT_RACIAL)
+	for _, r in ipairs(ns.RACIALS or {}) do
+		local rn = nm(r.id)
+		for id in pairs(KNOWN) do if nm(id) == rn then KNOWN[id] = nil end end
+	end
+	for id in pairs(KNOWN) do
+		local n = nm(id)
+		if n == "Blood Fury" or n == "Berserking" or n == "Elune's Light" or n == "War Stomp" then KNOWN[id] = nil end
+	end
+	if RACIAL_ID then KNOWN[RACIAL_ID] = true end
 	local bundled = ns.SimData and ns.SimData.specs and ns.SimData.specs[CLASS_FILE]
 	for _, rot in ipairs(bundled and bundled[0] or {}) do
 		for _, it in ipairs(rot.list or {}) do
@@ -265,7 +287,8 @@ function RUN_SCENARIO(role, level, form, hidden, talents, block)
 	local function top()
 		local q = ns.BuildQueue() or {}
 		for i = 1, 3 do
-			if q[i] and q[i] ~= 6603 then return q[i], q end
+			-- skip Attack and "coming up" icons (on cooldown / waiting for energy)
+			if q[i] and q[i] ~= 6603 and not (q.soon and q.soon[q[i]]) then return q[i], q end
 		end
 		return nil, q
 	end
@@ -294,6 +317,7 @@ function RUN_SCENARIO(role, level, form, hidden, talents, block)
 	local last, run, any = nil, 0, false
 	for step = 1, 14 do
 		NOW = NOW + 1.6
+		ENERGY = math.min(100, (ENERGY or 80) + 16)
 		pcall(ns.Tick)
 		update(0.2)
 		local id, q = top()
@@ -325,13 +349,33 @@ function RUN_SCENARIO(role, level, form, hidden, talents, block)
 				if n == "cat form" then FORM_NOW = FORMS.cat elseif n == "bear form" or n == "dire bear form" then FORM_NOW = FORMS.bear end
 			end
 			if CDS[n] and CDS[n] > 1.5 then CD[nm(id)] = NOW + CDS[n] end
+			if nm(id) == nm(RACIAL_ID or 0) then
+				CD[nm(id)] = NOW + 180
+				if os.getenv("AUDIT_DEBUG") then io.stderr:write("DBG cast " .. tostring(id) .. " " .. tostring(nm(id)) .. " " .. tostring((ns.API.Cooldown(id))) .. " now " .. NOW .. "\n") end
+			end
+			-- energy: what the cast cost, then 1.6 s of regen (10 a second)
+			if cform == "cat" then
+				local c = C_Spell.GetSpellPowerCost(id)
+				ENERGY = math.max(0, (ENERGY or 80) - ((c[1] and c[1].cost) or 0))
+			end
 			if FINISH[n] then CP = 0 elseif CLASS_FILE == "ROGUE" or cform == "cat" then CP = math.min(5, CP + 1) end
 			fire("UNIT_AURA", "target"); fire("UNIT_AURA", "player")
 		else
-			out.seq[#out.seq + 1] = "·"
+			local s1 = q and q[1] and q.soon and q.soon[q[1]] and nm(q[1])
+			out.seq[#out.seq + 1] = s1 and ("(" .. s1 .. ")") or "·"
 		end
 	end
 	if not any then prob("nothing suggested in combat") end
+	-- a cat (or a Rogue) has to get to its builders
+	if form == "cat" or CLASS_FILE == "ROGUE" then
+		local built = false
+		for _, n in ipairs(out.seq) do
+			local l = n:lower()
+			if ({ claw = 1, shred = 1, rake = 1, ["sinister strike"] = 1, backstab = 1, mangle = 1, mutilate = 1,
+				hemorrhage = 1, ["ghostly strike"] = 1, ["primal bite"] = 1 })[l] then built = true end
+		end
+		if not built then prob("never suggests a combo point builder (Claw, Shred, Sinister Strike...)") end
+	end
 	COMBAT = false
 	fire("PLAYER_REGEN_ENABLED")
 	return out
@@ -372,6 +416,9 @@ def run_class(cls, cid):
     g.CLASS_FILE = cls
     g.CLASS_ID = cid
     g.NO_SECRETS_WANTED = False
+    g.ENV_SECRET_POWER = bool(os.environ.get("AUDIT_SECRET_POWER"))
+    if os.environ.get("AUDIT_RACIAL"):
+        g.RACIAL_ID = int(os.environ["AUDIT_RACIAL"])
     g.PYNAMES = L.table_from({int(k): v for k, v in names["ids"].items()})
     g.PYALL = L.table_from(names["names"])
     g.PYLEARN = L.table_from(LEARN[cls])
@@ -383,7 +430,7 @@ def run_class(cls, cid):
     g.CAT_OK = lua_set(L, CAT)
     g.BEAR_OK = lua_set(L, BEAR)
     g.SHIFT = lua_set(L, {"cat form", "bear form", "dire bear form", "moonkin form"})
-    g.DRUIDSPELL = lua_set(L, set(LEARN["DRUID"]) | CAT | BEAR) if cls == "DRUID" else L.table()
+    g.DRUIDSPELL = lua_set(L, (set(LEARN["DRUID"]) - {"elune's light"}) | CAT | BEAR) if cls == "DRUID" else L.table()
     L.execute(open(os.path.join(ROOT, "tools", "forever_env.lua"), encoding="utf-8").read() + "\n" + LUA)
     roles = list(g.ROLES().values())
     results = []
@@ -403,15 +450,17 @@ def run_class(cls, cid):
                     tal = [0, pts, 0] if form else [pts, 0, 0]
                 else:
                     tal = [pts, 0, 0]
-                variants = [(False, None), (True, None)]
+                variants = [(False, None, False), (True, None, False)]
                 if form == "cat":
-                    variants.append((True, 9907))  # Faerie Fire switched off (a player's report)
-                for hidden, block in variants:
-                    out = g.RUN_SCENARIO(role, level, form, hidden, L.table_from(tal), block)
+                    variants.append((True, 9907, False))  # Faerie Fire switched off (a player's report)
+                if form == "cat" or cls == "ROGUE":
+                    variants.append((True, None, True))  # energy and combo points hidden too
+                for hidden, block, secret in variants:
+                    out = g.RUN_SCENARIO(role, level, form, hidden, L.table_from(tal), block, secret)
                     lst = g.ACTIVE_LIST()
                     seq = [out.seq[i] for i in range(1, len(out.seq) + 1)]
                     probs = [out.problems[i] for i in range(1, len(out.problems) + 1)]
-                    results.append(dict(role=role + ("/noFF" if block else ""), form=form or "", level=level, hidden=hidden, list=lst,
+                    results.append(dict(role=role + ("/noFF" if block else "") + ("/secretpower" if secret else ""), form=form or "", level=level, hidden=hidden, list=lst,
                                         pre=out.pre, stealth=out.stealth, seq=seq, problems=probs))
     return results
 

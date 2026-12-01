@@ -24,6 +24,10 @@ local function useCharacterDB()
 	RCRotationsCharDB = RCRotationsCharDB or {}
 	if RCRotationsCharDB.charReady ~= 1 then
 		local snap = copyValue(RCRotationsDB)
+		-- a new character takes your settings, but not another character's
+		-- rotation choices or role: it starts on Auto, which follows its level
+		-- and talents until you pick a rotation for it (/rcr apl)
+		snap.simPick, snap.role, snap.simBlock, snap.simPrompted = nil, nil, nil, nil
 		for k, v in pairs(snap) do
 			if RCRotationsCharDB[k] == nil then
 				RCRotationsCharDB[k] = v
@@ -1005,6 +1009,9 @@ frame:SetScript("OnEvent", function(_, event, unit, castGUID, spellID)
 			end
 			if ns.API and ns.API.NoteSelfBuff then
 				ns.API.NoteSelfBuff(id)
+			end
+			if ns.Sim and ns.Sim.NoteEnergyCast then
+				pcall(ns.Sim.NoteEnergyCast, id)
 			end
 			if ns.Buffs and ns.Buffs.NoteCast and id and not (issecretvalue and issecretvalue(id)) then
 				ns.Buffs.NoteCast(id)

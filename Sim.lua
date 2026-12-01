@@ -593,11 +593,78 @@ local function powerMax(kind)
 	return lastPowerMax[kind] or 0
 end
 
+-- Energy hidden in combat: the last value seen would stay frozen (stuck at
+-- 10 means Claw never comes up again, stuck at 100 means it's always up).
+-- Instead it's worked out: 10 energy a second (20 per 2-second tick) since
+-- the last value seen, minus what your casts since then cost.
+local energyModel = { base = nil, at = 0, spent = 0 }
+local function energyCost(id)
+	local costs = (C_Spell and C_Spell.GetSpellPowerCost and call(C_Spell.GetSpellPowerCost, id)) or call(GetSpellPowerCost, id)
+	if type(costs) ~= "table" then
+		return 0
+	end
+	for _, c in ipairs(costs) do
+		if type(c) == "table" and num(c.type, -1) == POWER.energy then
+			return num(c.cost, 0)
+		end
+	end
+	return 0
+end
+local function energyEstimate()
+	local maxE = num(call(UnitPowerMax, "player", POWER.energy), 100)
+	if maxE <= 0 then
+		maxE = 100
+	end
+	if not energyModel.base then
+		-- never seen: energy fills up out of combat
+		energyModel.base, energyModel.at, energyModel.spent = maxE, GetTime(), 0
+	end
+	local est = energyModel.base + (GetTime() - energyModel.at) * 10 - energyModel.spent
+	if est >= maxE then
+		-- capped: count from here
+		energyModel.base, energyModel.at, energyModel.spent = maxE, GetTime(), 0
+		return maxE
+	end
+	return math.max(0, est)
+end
+function Sim.NoteEnergyCast(id)
+	if type(id) ~= "number" then
+		return
+	end
+	pcall(Sim.NoteComboCast, id)
+	local D = ns.Spell and ns.Spell.Druid
+	if D and API.SpellName and API.SpellName(id) == API.SpellName(D.CatForm) then
+		-- shifting into Cat Form starts you at 0 energy (talents may give more)
+		local v = call(UnitPower, "player", POWER.energy)
+		energyModel.base = (v ~= nil and readable(v) and tonumber(v)) or 0
+		energyModel.at, energyModel.spent = GetTime(), 0
+		return
+	end
+	local cost = energyCost(id)
+	if cost > 0 then
+		energyEstimate()
+		energyModel.spent = energyModel.spent + cost
+	end
+end
+Sim.EnergyEstimate = energyEstimate
+
 local function power(kind)
+	if kind == "energy" and Sim.energyOverride then
+		return Sim.energyOverride
+	end
 	local v = call(UnitPower, "player", POWER[kind])
 	if v ~= nil and readable(v) and tonumber(v) then
 		lastPower[kind] = tonumber(v)
+		if kind == "energy" then
+			energyModel.base, energyModel.at, energyModel.spent = lastPower[kind], GetTime(), 0
+		end
 		return lastPower[kind]
+	end
+	if kind == "energy" and Sim.energyOverride then
+		return Sim.energyOverride
+	end
+	if kind == "energy" and (lastPower.energy ~= nil or ns.GAME == "forever") then
+		return energyEstimate()
 	end
 	if lastPower[kind] then
 		return lastPower[kind]
@@ -901,12 +968,70 @@ V.focusTimeToTarget = function(n)
 	end
 	return r > 0 and need / r or huge
 end
+-- Combo points hidden (WoW Forever in combat): counted from your casts on
+-- this target instead (a builder adds one, a finisher spends them all).
+local comboModel = { cp = 0, guid = nil }
+local comboKind
+local function comboKindOf(id)
+	if not comboKind then
+		comboKind = {}
+		local D, R = ns.Spell and ns.Spell.Druid or {}, ns.Spell and ns.Spell.Rogue or {}
+		for _, k in ipairs({ "Claw", "Rake", "Shred", "Ravage", "Pounce" }) do
+			local n = D[k] and API.SpellName(D[k]); if n then comboKind[n] = 1 end
+		end
+		for _, k in ipairs({ "SinisterStrike", "Backstab", "Gouge", "Garrote", "Hemorrhage", "GhostlyStrike", "CheapShot" }) do
+			local n = R[k] and API.SpellName(R[k]); if n then comboKind[n] = 1 end
+		end
+		for _, k in ipairs({ "Rip", "FerociousBite" }) do
+			local n = D[k] and API.SpellName(D[k]); if n then comboKind[n] = 0 end
+		end
+		for _, k in ipairs({ "Eviscerate", "SliceandDice", "Rupture", "KidneyShot", "ExposeArmor" }) do
+			local n = R[k] and API.SpellName(R[k]); if n then comboKind[n] = 0 end
+		end
+		for _, n in ipairs({ "Mangle", "Primal Bite" }) do comboKind[n] = 1 end
+		for _, n in ipairs({ "Maim", "Savage Roar" }) do comboKind[n] = 0 end
+	end
+	local n = API.SpellName and API.SpellName(id)
+	return n and comboKind[n]
+end
+local function targetGuid()
+	local g = call(UnitGUID, "target")
+	if g ~= nil and readable(g) then
+		return g
+	end
+	return nil
+end
+function Sim.NoteComboCast(id)
+	local kind = type(id) == "number" and comboKindOf(id)
+	if kind == nil then
+		return
+	end
+	local g = targetGuid()
+	if g ~= comboModel.guid then
+		comboModel.guid, comboModel.cp = g, 0
+	end
+	if kind == 1 then
+		comboModel.cp = math.min(5, comboModel.cp + 1)
+	else
+		comboModel.cp = 0
+	end
+end
 V.currentComboPoints = function()
 	local cp = call(GetComboPoints, "player", "target")
 	if cp == nil then
-		return power("combo")
+		cp = call(UnitPower, "player", POWER.combo)
 	end
-	return num(cp, 0)
+	if cp ~= nil and readable(cp) and tonumber(cp) then
+		comboModel.cp, comboModel.guid = tonumber(cp), targetGuid()
+		return tonumber(cp)
+	end
+	if ns.GAME == "forever" then
+		if targetGuid() ~= comboModel.guid then
+			return 0
+		end
+		return comboModel.cp
+	end
+	return 0
 end
 V.maxComboPoints = function()
 	return 5
@@ -1797,10 +1922,12 @@ Sim.StanceSlots = stanceSlots
 -- checked here: in Cat Form only cat abilities, in Bear Form only bear ones,
 -- and no cat or bear ability in caster form. Faerie Fire becomes Faerie Fire
 -- (Feral) in a form.
+-- On WoW Forever plain Faerie Fire (trained at 18) works in Cat and Bear Form;
+-- there's no separate Faerie Fire (Feral).
 local DRUID_CAT = { "Claw", "Shred", "Rake", "Rip", "FerociousBite", "TigersFury", "Ravage", "Pounce", "Prowl",
-	"FaerieFireFeral", "FeralChargeCat", "MangleCat", "Berserk", "Cower", "Dash" }
+	"FaerieFire", "FaerieFireFeral", "FeralChargeCat", "MangleCat", "Berserk", "Cower", "Dash" }
 local DRUID_BEAR = { "Maul", "Swipe", "Growl", "DemoralizingRoar", "Bash", "Enrage", "FrenziedRegen",
-	"FaerieFireFeral", "FeralCharge", "MangleBear", "Lacerate", "Berserk" }
+	"FaerieFire", "FaerieFireFeral", "FeralCharge", "MangleBear", "Lacerate", "Berserk" }
 local DRUID_SHIFT = { "CatForm", "BearForm", "DireBear", "Moonkin" }
 local druidSets
 local function rawNameKey(id)
@@ -1884,8 +2011,12 @@ function Sim.FormSwap(id)
 		return nil
 	end
 	local sets = buildDruidSets()
-	if sets.ff and rawNameKey(id) == sets.ff then
-		return ns.Spell.Druid.FaerieFireFeral
+	-- only where Faerie Fire (Feral) exists and you know it
+	if sets.ff and rawNameKey(id) == sets.ff and ns.GAME ~= "forever" then
+		local fff = ns.Spell.Druid.FaerieFireFeral
+		if fff and resolve(fff) then
+			return fff
+		end
 	end
 	return nil
 end
@@ -2186,6 +2317,23 @@ function Sim.FillComingUp(list, q, seen, lookahead)
 				if cd > 0 and cd <= lookahead and usable and test(item.c) then
 					soon[#soon + 1] = { rid = rid, cd = cd, order = #soon }
 					seen[rid] = true
+				elseif cd <= 0 and usable then
+					-- waiting for energy: what you'll press once it's there (Claw), and
+					-- how long that takes (10 energy a second)
+					local cost = energyCost(rid)
+					local have = power("energy")
+					if cost > have then
+						local wait = (cost - have) / 10
+						if wait <= lookahead then
+							Sim.energyOverride = cost
+							local ok, pass2 = pcall(test, item.c)
+							Sim.energyOverride = nil
+							if ok and pass2 then
+								soon[#soon + 1] = { rid = rid, cd = wait, order = #soon }
+								seen[rid] = true
+							end
+						end
+					end
 				end
 			end
 		end

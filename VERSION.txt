@@ -1,4 +1,12 @@
-1.5.28
+1.5.29
+
+# 1.5.29
+
+- New characters start on Auto. A new character used to copy everything from your other
+  characters, including their rotation choices and role, so a new Warrior could start on another
+  Warrior's rotation. It still copies your settings (size, position, options), but the rotation
+  is left on Auto: the starter rotation below level 20, then the one closest to its talents. It
+  stays on Auto until you pick a rotation for it (/rcr apl).
 
 # 1.5.28
 

@@ -2304,12 +2304,22 @@ function Sim.GapCloser(token, q, seen)
 	end
 end
 
--- Feral at 5 combo points. The WoWSims cat rotation is built for long boss
--- fights with Predatory Discipline: without that talent, once Rip is up it
--- never spends combo points (Claw at 5 points wastes them), and Rip on a mob
--- that's nearly dead is wasted too. So at 5 points: Rip if it's not on the
--- target (and the target has more than a third of its health), otherwise
--- Ferocious Bite (Rip until Bite is learned at 32).
+-- Feral finishers. The WoWSims cat rotation is built for long boss fights
+-- with Predatory Discipline: without that talent, once Rip is up it never
+-- spends combo points (Claw at 5 points wastes them), and while levelling
+-- mobs die before you get to 5. So: at 3 combo points while levelling (5 at
+-- level 60; /rcr cp 1-5 sets your own), Rip if it's not on the target (and
+-- the target has more than a third of its health), otherwise Ferocious Bite
+-- (trained at 24 on Forever; Rip until then).
+function Sim.CatFinishAt()
+	local mine = ns.db and tonumber(ns.db.catFinishAt)
+	if mine and mine >= 1 and mine <= 5 then
+		return mine
+	end
+	local level = num(call(UnitLevel, "player"), 60)
+	return level < 60 and 3 or 5
+end
+
 function Sim.CatFinisher(token, q, seen)
 	if ns.GAME ~= "forever" or token ~= "DRUID" or Sim.DruidForm() ~= "cat" then
 		return
@@ -2317,7 +2327,8 @@ function Sim.CatFinisher(token, q, seen)
 	if ns.db and ns.db.simCatFinisher == false then
 		return
 	end
-	if V.currentComboPoints() < 5 then
+	local cp = V.currentComboPoints()
+	if cp < Sim.CatFinishAt() then
 		return
 	end
 	local first = q[1]

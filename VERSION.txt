@@ -2,12 +2,14 @@
 
 # 1.5.30
 
-- Feral finishers at 5 combo points. The WoWSims cat rotation is made for long boss fights with
-  the Predatory Discipline talent; without it, once Rip was up it never spent combo points and
-  kept suggesting Claw at 5. Now at 5 combo points it suggests Rip if Rip isn't on the target,
-  otherwise Ferocious Bite (from level 24 on Forever). On a mob under a third of its health it skips Rip
-  and uses Ferocious Bite. If you don't have enough energy yet, the finisher shows as "coming
-  up" so you pool for it.
+- Feral finishers. The WoWSims cat rotation is made for long boss fights with the Predatory
+  Discipline talent; without it, once Rip was up it never spent combo points and kept
+  suggesting Claw at 5, and while levelling mobs die before you get to 5 anyway. Now it
+  finishes at 3 combo points while levelling (5 at level 60): Rip if Rip isn't on the target,
+  otherwise Ferocious Bite (from level 24 on Forever). On a mob under a third of its health it
+  skips Rip and uses Ferocious Bite. If you don't have enough energy yet, the finisher shows as
+  "coming up" so you pool for it. Choose your own number with /rcr cp 1-5 (/rcr cp auto for
+  the default).
 - Feral Charge: in Cat Form (once the fight is on) or Bear Form, when the target is out of melee
   range but in charge range, Feral Charge goes first. Warriors get Charge out of combat and
   Intercept in combat the same way. WoWSims fights start in melee, so its rotations never charge.

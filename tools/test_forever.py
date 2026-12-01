@@ -1091,6 +1091,44 @@ if CLASS_FILE == "PALADIN" then
 	NOW = NOW + 1
 	ns.API.NoteSpellCast(P.SealRighteousness)
 	NOW = NOW + 2.5 -- 1 swing on Righteousness: time to go back to Command
+	-- the full rotation (what flashes on the bars) follows the twist pattern too:
+	-- 2/1 swaps to Righteousness sooner than 3/1, 3/3 stays on Righteousness longer
+	do
+		local savedK = KNOWN
+		KNOWN = { [20920] = true, [20293] = true, [20271] = true, [1310735] = true, [20375] = true, [21084] = true, [6603] = true }
+		if ns.API.InvalidateSpells then pcall(ns.API.InvalidateSpells, true) end
+		ns.API.RebuildSpellBookIndex(true); ns.Sim.InvalidateTalents()
+		local swapAt = {}
+		for _, pat in ipairs({ "3/1", "2/1", "3/3" }) do
+			ns.db.twistPattern = pat
+			NOW = NOW + 30
+			fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-pat", 20920)
+			local cur, toR, toC = "C", nil, nil
+			for i = 1, 40 do
+				NOW = NOW + 0.5
+				local top = (ns.BuildQueue() or {})[1]
+				if cur == "C" and top == 20293 then
+					fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-pat" .. i, 20293); cur = "R"; toR = toR or i
+				elseif cur == "R" and top == 20920 then
+					fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-pat" .. i, 20920); cur = "C"; toC = toC or i
+				elseif top and top ~= 20920 and top ~= 20293 and top ~= 6603 then
+					fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-pat" .. i, top)
+				end
+			end
+			assert(toR and toC, pat .. ": the rotation swaps to Righteousness and back")
+			swapAt[pat] = { toR, toC - toR }
+		end
+		assert(swapAt["2/1"][1] < swapAt["3/1"][1], "2/1: the rotation swaps to Righteousness after fewer Command swings than 3/1")
+		assert(swapAt["3/3"][2] > swapAt["3/1"][2], "3/3: the rotation stays on Righteousness longer than 3/1")
+		assert(swapAt["3/1"][2] == swapAt["2/1"][2], "3/1 and 2/1: the same single Righteousness swing")
+		ns.db.twistPattern = nil
+		KNOWN = savedK
+		if ns.API.InvalidateSpells then pcall(ns.API.InvalidateSpells, true) end
+		ns.API.RebuildSpellBookIndex(true); ns.Sim.InvalidateTalents()
+		NOW = NOW + 30
+		ns.API.NoteSpellCast(P.SealRighteousness)
+		NOW = NOW + 2.5
+	end
 	-- the twist tracker pops up with Unsealed Wrath, shows the seal and SWAP
 	ns.Twist.Refresh()
 	assert(not (RCRotationsTwist and RCRotationsTwist.shown), "twist tracker hidden without Unsealed Wrath")

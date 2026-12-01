@@ -1617,6 +1617,13 @@ do
 	local L = ns.Spell.Warlock
 	local D = ns.Spell.Druid
 	ns.COOLDOWNS = {
+		-- racials (WoW Forever hides cooldowns in combat; without these a used
+		-- racial looked ready again and sat on top of the rotation)
+		[20572] = 120, -- Blood Fury
+		[20554] = 180, -- Berserking
+		[20549] = 120, -- War Stomp
+		[1259680] = 180, -- Elune's Light
+		[1259799] = 180, -- Elune's Light (WoWSims ID)
 		[P.Judgement] = 8,
 		[P.HammerofJustice] = 60,
 		[P.HammerofWrath] = 6,

@@ -7,6 +7,16 @@
   Warrior's rotation. It still copies your settings (size, position, options), but the rotation
   is left on Auto: the starter rotation below level 20, then the one closest to its talents. It
   stays on Auto until you pick a rotation for it (/rcr apl).
+- Feral (Cat Form) only showed Rip and the racial, never Claw or Shred. WoW Forever hides your
+  energy in combat, and the addon kept using the last value it saw (often low), so every
+  "enough energy for Claw" check failed. Energy is now worked out in combat instead: it fills
+  at 10 a second and goes down by what you cast. Combo points work the same way if the game
+  hides them.
+- Waiting for energy now shows the ability you'll press next (Claw) instead of a racial on a
+  3-minute cooldown.
+- Racials (Blood Fury, Berserking, War Stomp, Elune's Light) had no cooldown known while Forever
+  hides cooldowns in combat, so one used racial looked ready again. Their cooldowns are now
+  built in.
 
 # 1.5.28
 

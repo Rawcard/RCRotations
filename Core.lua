@@ -1293,6 +1293,20 @@ SlashCmdList.RCROT = function(msg)
 		if ns.ShowWhatsNew then
 			ns.ShowWhatsNew()
 		end
+	elseif msg == "cp" or msg:match("^cp %d$") or msg:match("^cp auto$") then
+		-- combo points a Feral cat spends at (Rip / Ferocious Bite)
+		local n = msg:match("^cp (%d)$")
+		if msg == "cp auto" then
+			ns.db.catFinishAt = nil
+		elseif n and tonumber(n) >= 1 and tonumber(n) <= 5 then
+			ns.db.catFinishAt = tonumber(n)
+		end
+		local now = ns.Sim and ns.Sim.CatFinishAt and ns.Sim.CatFinishAt() or 5
+		ns.Print(("Feral finisher at %d combo points%s. /rcr cp 1-5 to change, /rcr cp auto for the default (3 while levelling, 5 at 60)."):format(
+			now, ns.db.catFinishAt and "" or " (auto)"))
+		if ns.InvalidateTick then
+			ns.InvalidateTick()
+		end
 	elseif msg == "soon" then
 		ns.db.simLookahead = (ns.db.simLookahead == false)
 		ns.Print(ns.T(ns.db.simLookahead and "SOON_ON" or "SOON_OFF"))

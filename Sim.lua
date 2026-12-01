@@ -1951,7 +1951,7 @@ local function buildDruidSets()
 	add(sets.cat, DRUID_CAT)
 	add(sets.bear, DRUID_BEAR)
 	-- Forever's own feral abilities (not in the spell table)
-	for _, n in ipairs({ "primal bite", "mangle", "berserk" }) do
+	for _, n in ipairs({ "primal bite", "mangle", "berserk", "feral charge", "shifting power" }) do
 		sets.cat[n], sets.bear[n], sets.all[n] = true, true, true
 	end
 	for _, n in ipairs({ "lacerate", "challenging roar" }) do
@@ -2234,7 +2234,150 @@ function Sim.BuildQueue(rot)
 			end
 		end
 	end
+	local okF, errF = pcall(Sim.CatFinisher, token, q, seen)
+	if not okF then
+		Sim.NoteError(errF)
+	end
+	local okG, errG = pcall(Sim.GapCloser, token, q, seen)
+	if not okG then
+		Sim.NoteError(errG)
+	end
 	return q
+end
+
+-- Gap closers. WoWSims fights start in melee range, so its rotations never
+-- charge. When the target is out of melee range but in charge range (both
+-- answers from the game, not guessed), the charge goes first: Feral Charge in
+-- Cat or Bear Form; Charge out of combat, Intercept in it, for a Warrior.
+Sim.FOREVER_FERAL_CHARGE = 1238122
+function Sim.GapCloser(token, q, seen)
+	if ns.GAME ~= "forever" or (ns.db and ns.db.simGapCloser == false) then
+		return
+	end
+	if not (API.Hostile and API.Hostile()) or not API.RangeState then
+		return
+	end
+	local probe, tries
+	if token == "DRUID" then
+		local form = Sim.DruidForm()
+		if form ~= "cat" and form ~= "bear" then
+			return
+		end
+		-- a cat out of combat sneaks in (Prowl, then Ravage or Pounce); charge
+		-- once the fight is on and the target is away from you
+		if form == "cat" and not inCombat() then
+			return
+		end
+		local D = ns.Spell.Druid
+		probe = form == "cat" and D.Claw or D.Maul
+		tries = { Sim.FOREVER_FERAL_CHARGE, D.FeralCharge, D.FeralChargeCat }
+	elseif token == "WARRIOR" then
+		local W = ns.Spell.Warrior
+		probe = W.HeroicStrike
+		tries = inCombat() and { W.Intercept } or { W.Charge }
+	else
+		return
+	end
+	probe = probe and resolve(probe)
+	if not probe or API.RangeState(probe, { hostile = true }) ~= "out" then
+		return
+	end
+	for _, id in ipairs(tries) do
+		local rid = id and resolve(id)
+		if rid and not Sim.IsBlocked(id, rid) and canCast(rid) and onBar(rid)
+			and API.RangeState(rid, { hostile = true }) == "in" then
+			for i = #q, 1, -1 do
+				if q[i] == rid then
+					table.remove(q, i)
+				end
+			end
+			table.insert(q, 1, rid)
+			seen[rid] = true
+			if q.soon then
+				q.soon[rid] = nil
+			end
+			while #q > 3 do
+				table.remove(q)
+			end
+			return
+		end
+	end
+end
+
+-- Feral finishers. The WoWSims cat rotation is built for long boss fights
+-- with Predatory Discipline: without that talent, once Rip is up it never
+-- spends combo points (Claw at 5 points wastes them), and while levelling
+-- mobs die before you get to 5. So: at 3 combo points while levelling (5 at
+-- level 60; /rcr cp 1-5 sets your own), Rip if it's not on the target (and
+-- the target has more than a third of its health), otherwise Ferocious Bite
+-- (trained at 24 on Forever; Rip until then).
+function Sim.CatFinishAt()
+	local mine = ns.db and tonumber(ns.db.catFinishAt)
+	if mine and mine >= 1 and mine <= 5 then
+		return mine
+	end
+	local level = num(call(UnitLevel, "player"), 60)
+	return level < 60 and 3 or 5
+end
+
+function Sim.CatFinisher(token, q, seen)
+	if ns.GAME ~= "forever" or token ~= "DRUID" or Sim.DruidForm() ~= "cat" then
+		return
+	end
+	if ns.db and ns.db.simCatFinisher == false then
+		return
+	end
+	local cp = V.currentComboPoints()
+	if cp < Sim.CatFinishAt() then
+		return
+	end
+	local first = q[1]
+	local kind = first and comboKindOf(first)
+	if kind == 0 then
+		return -- already a finisher
+	end
+	-- something else first that isn't a builder (Faerie Fire, Tiger's Fury, a racial): leave it
+	if first and kind ~= 1 and not (q.soon and q.soon[first]) then
+		return
+	end
+	local D = ns.Spell.Druid
+	local rip, bite = resolve(D.Rip), resolve(D.FerociousBite)
+	if rip and Sim.IsBlocked(D.Rip, rip) then
+		rip = nil
+	end
+	if bite and Sim.IsBlocked(D.FerociousBite, bite) then
+		bite = nil
+	end
+	local ripUp = findAura(D.Rip, "target", true) ~= nil
+	local h = healthFrac("target")
+	local lowMob = type(h) == "number" and h > 0 and h < 0.35
+	local fin
+	if rip and not ripUp and not (lowMob and bite) then
+		fin = rip
+	elseif bite then
+		fin = bite
+	end
+	if not fin then
+		return
+	end
+	for i = #q, 1, -1 do
+		if q[i] == fin then
+			table.remove(q, i)
+		end
+	end
+	table.insert(q, 1, fin)
+	seen[fin] = true
+	while #q > 3 do
+		table.remove(q)
+	end
+	if q.soon then
+		q.soon[fin] = nil
+	end
+	local cost = energyCost(fin)
+	if cost > power("energy") then
+		q.soon = q.soon or {}
+		q.soon[fin] = true
+	end
 end
 
 -- /rcr why: each rotation line and what stopped it

@@ -12,6 +12,9 @@
   "enough energy for Claw" check failed. Energy is now worked out in combat instead: it fills
   at 10 a second and goes down by what you cast. Combo points work the same way if the game
   hides them.
+- Faerie Fire in Cat and Bear Form: on WoW Forever the normal Faerie Fire (trained at 18) works
+  in forms, and there's no separate Faerie Fire (Feral). 1.5.28 wrongly swapped it for Faerie
+  Fire (Feral) in a form, so it only showed in caster form. It shows in Cat and Bear Form again.
 - Waiting for energy now shows the ability you'll press next (Claw) instead of a racial on a
   3-minute cooldown.
 - Racials (Blood Fury, Berserking, War Stomp, Elune's Light) had no cooldown known while Forever
@@ -23,7 +26,7 @@
 - Feral Druid fixes (from a player's report):
   - Faerie Fire was suggested over and over. The addon looked for the debuff on you instead of on
     the target, so it always thought it had fallen off. It now looks on the target.
-  - In Cat or Bear Form, Faerie Fire now means Faerie Fire (Feral). Caster spells are no longer
+  - In Cat or Bear Form, Faerie Fire now means Faerie Fire (Feral) (undone in 1.5.29: not on Forever). Caster spells are no longer
     suggested in a form; nor are cat or bear abilities in caster form.
   - With Faerie Fire switched off, only Attack was left. In combat WoW Forever hides your buffs,
     so the addon thought you weren't in Cat Form. Forms, stances and stealth are now read from

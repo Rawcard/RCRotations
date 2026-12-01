@@ -41,7 +41,7 @@ LEARN = {
               "entangling roots": 8, "bear form": 10, "demoralizing roar": 10, "growl": 10, "maul": 10, "regrowth": 12,
               "enrage": 12, "bash": 14, "swipe": 16, "faerie fire": 18, "cat form": 20, "claw": 20, "prowl": 20,
               "rip": 20, "starfire": 20, "shred": 22, "rake": 24, "tiger's fury": 24, "dash": 26, "cower": 28,
-              "faerie fire (feral)": 30, "ferocious bite": 32, "ravage": 32, "pounce": 36, "frenzied regeneration": 36,
+              "faerie fire (feral)": 99, "ferocious bite": 32, "ravage": 32, "pounce": 36, "frenzied regeneration": 36,
               "hurricane": 40, "innervate": 40, "dire bear form": 40, "feral charge": 20, "feral charge cat": 20,
               "insect swarm": 30, "nature's grasp": 10, "barkskin": 44, "tranquility": 30, "swiftmend": 40,
               "moonkin form": 40, "nature's swiftness": 30, "elune's light": 99},
@@ -111,9 +111,9 @@ SELF_SPELLS = {
 FINISHERS = {"rip", "ferocious bite", "eviscerate", "slice and dice", "rupture", "kidney shot", "expose armor"}
 STEALTH_OPENERS = {"ravage", "pounce", "shred", "rake", "claw", "ambush", "cheap shot", "garrote", "sinister strike"}
 # Druid spells each form can cast
-CAT = {"claw", "shred", "rake", "rip", "ferocious bite", "tiger's fury", "ravage", "pounce", "prowl",
+CAT = {"faerie fire", "claw", "shred", "rake", "rip", "ferocious bite", "tiger's fury", "ravage", "pounce", "prowl",
        "faerie fire (feral)", "feral charge cat", "mangle (cat)", "mangle", "berserk", "cower", "dash"}
-BEAR = {"maul", "swipe", "growl", "demoralizing roar", "bash", "enrage", "frenzied regeneration",
+BEAR = {"faerie fire", "maul", "swipe", "growl", "demoralizing roar", "bash", "enrage", "frenzied regeneration",
         "faerie fire (feral)", "feral charge", "mangle (bear)", "mangle", "lacerate", "berserk"}
 # Data keys whose game name a plain split of the key doesn't give
 NAME_OVERRIDE = {"FaerieFireFeral": "Faerie Fire (Feral)", "Moonkin": "Moonkin Form", "DireBear": "Dire Bear Form",

@@ -1922,10 +1922,12 @@ Sim.StanceSlots = stanceSlots
 -- checked here: in Cat Form only cat abilities, in Bear Form only bear ones,
 -- and no cat or bear ability in caster form. Faerie Fire becomes Faerie Fire
 -- (Feral) in a form.
+-- On WoW Forever plain Faerie Fire (trained at 18) works in Cat and Bear Form;
+-- there's no separate Faerie Fire (Feral).
 local DRUID_CAT = { "Claw", "Shred", "Rake", "Rip", "FerociousBite", "TigersFury", "Ravage", "Pounce", "Prowl",
-	"FaerieFireFeral", "FeralChargeCat", "MangleCat", "Berserk", "Cower", "Dash" }
+	"FaerieFire", "FaerieFireFeral", "FeralChargeCat", "MangleCat", "Berserk", "Cower", "Dash" }
 local DRUID_BEAR = { "Maul", "Swipe", "Growl", "DemoralizingRoar", "Bash", "Enrage", "FrenziedRegen",
-	"FaerieFireFeral", "FeralCharge", "MangleBear", "Lacerate", "Berserk" }
+	"FaerieFire", "FaerieFireFeral", "FeralCharge", "MangleBear", "Lacerate", "Berserk" }
 local DRUID_SHIFT = { "CatForm", "BearForm", "DireBear", "Moonkin" }
 local druidSets
 local function rawNameKey(id)
@@ -2009,8 +2011,12 @@ function Sim.FormSwap(id)
 		return nil
 	end
 	local sets = buildDruidSets()
-	if sets.ff and rawNameKey(id) == sets.ff then
-		return ns.Spell.Druid.FaerieFireFeral
+	-- only where Faerie Fire (Feral) exists and you know it
+	if sets.ff and rawNameKey(id) == sets.ff and ns.GAME ~= "forever" then
+		local fff = ns.Spell.Druid.FaerieFireFeral
+		if fff and resolve(fff) then
+			return fff
+		end
 	end
 	return nil
 end

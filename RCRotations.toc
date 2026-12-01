@@ -19,6 +19,7 @@ Locale.lua
 Windows.lua
 API.lua
 Data.lua
+ForeverData.lua
 Physics.lua
 Lists.lua
 APL.lua

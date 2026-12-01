@@ -1951,7 +1951,7 @@ local function buildDruidSets()
 	add(sets.cat, DRUID_CAT)
 	add(sets.bear, DRUID_BEAR)
 	-- Forever's own feral abilities (not in the spell table)
-	for _, n in ipairs({ "primal bite", "mangle", "berserk" }) do
+	for _, n in ipairs({ "primal bite", "mangle", "berserk", "feral charge", "shifting power" }) do
 		sets.cat[n], sets.bear[n], sets.all[n] = true, true, true
 	end
 	for _, n in ipairs({ "lacerate", "challenging roar" }) do
@@ -2238,7 +2238,70 @@ function Sim.BuildQueue(rot)
 	if not okF then
 		Sim.NoteError(errF)
 	end
+	local okG, errG = pcall(Sim.GapCloser, token, q, seen)
+	if not okG then
+		Sim.NoteError(errG)
+	end
 	return q
+end
+
+-- Gap closers. WoWSims fights start in melee range, so its rotations never
+-- charge. When the target is out of melee range but in charge range (both
+-- answers from the game, not guessed), the charge goes first: Feral Charge in
+-- Cat or Bear Form; Charge out of combat, Intercept in it, for a Warrior.
+Sim.FOREVER_FERAL_CHARGE = 1238122
+function Sim.GapCloser(token, q, seen)
+	if ns.GAME ~= "forever" or (ns.db and ns.db.simGapCloser == false) then
+		return
+	end
+	if not (API.Hostile and API.Hostile()) or not API.RangeState then
+		return
+	end
+	local probe, tries
+	if token == "DRUID" then
+		local form = Sim.DruidForm()
+		if form ~= "cat" and form ~= "bear" then
+			return
+		end
+		-- a cat out of combat sneaks in (Prowl, then Ravage or Pounce); charge
+		-- once the fight is on and the target is away from you
+		if form == "cat" and not inCombat() then
+			return
+		end
+		local D = ns.Spell.Druid
+		probe = form == "cat" and D.Claw or D.Maul
+		tries = { Sim.FOREVER_FERAL_CHARGE, D.FeralCharge, D.FeralChargeCat }
+	elseif token == "WARRIOR" then
+		local W = ns.Spell.Warrior
+		probe = W.HeroicStrike
+		tries = inCombat() and { W.Intercept } or { W.Charge }
+	else
+		return
+	end
+	probe = probe and resolve(probe)
+	if not probe or API.RangeState(probe, { hostile = true }) ~= "out" then
+		return
+	end
+	for _, id in ipairs(tries) do
+		local rid = id and resolve(id)
+		if rid and not Sim.IsBlocked(id, rid) and canCast(rid) and onBar(rid)
+			and API.RangeState(rid, { hostile = true }) == "in" then
+			for i = #q, 1, -1 do
+				if q[i] == rid then
+					table.remove(q, i)
+				end
+			end
+			table.insert(q, 1, rid)
+			seen[rid] = true
+			if q.soon then
+				q.soon[rid] = nil
+			end
+			while #q > 3 do
+				table.remove(q)
+			end
+			return
+		end
+	end
 end
 
 -- Feral at 5 combo points. The WoWSims cat rotation is built for long boss

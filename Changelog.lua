@@ -4,7 +4,10 @@ ns.CHANGELOG = {
 	{
 		version = "1.5.30",
 		items = {
-			"Feral finishers at 5 combo points. The WoWSims cat rotation is made for long boss fights with the Predatory Discipline talent; without it, once Rip was up it never spent combo points and kept suggesting Claw at 5. Now at 5 combo points it suggests Rip if Rip isn't on the target, otherwise Ferocious Bite (from level 32). On a mob under a third of its health it skips Rip and uses Ferocious Bite. If you don't have enough energy yet, the finisher shows as \"coming up\" so you pool for it.",
+			"Feral finishers at 5 combo points. The WoWSims cat rotation is made for long boss fights with the Predatory Discipline talent; without it, once Rip was up it never spent combo points and kept suggesting Claw at 5. Now at 5 combo points it suggests Rip if Rip isn't on the target, otherwise Ferocious Bite (from level 24 on Forever). On a mob under a third of its health it skips Rip and uses Ferocious Bite. If you don't have enough energy yet, the finisher shows as \"coming up\" so you pool for it.",
+			"Feral Charge: in Cat Form (once the fight is on) or Bear Form, when the target is out of melee range but in charge range, Feral Charge goes first. Warriors get Charge out of combat and Intercept in combat the same way. WoWSims fights start in melee, so its rotations never charge.",
+			"WoW Forever's real cooldowns: ForeverData.lua lists every class ability's cooldown from Forever's own game files (via the WoWSims Forever repo). Forever hides cooldowns in combat; the addon now falls back to these, so abilities like Shifting Power (8 s), Feral Charge (15 s) and Premeditation (2 min) aren't suggested again right after you use them.",
+			"New reference: docs/FOREVER_CLASS_DATA.md lists every class's abilities with the level each rank is trained on Forever, and every talent with the earliest level you can take it. Forever changed a lot from Classic (Faerie Fire at 18, Shred at 20, Ferocious Bite at 24...). The class checker now uses these levels. Rebuild with tools/forever_class_data.py.",
 		},
 	},
 	{

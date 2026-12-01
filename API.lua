@@ -1055,6 +1055,11 @@ local function fallbackSeconds(spellID)
 			end
 		end
 	end
+	-- WoW Forever's own cooldowns, from its game files (ForeverData.lua)
+	local forever = ns.FOREVER_COOLDOWNS
+	if forever and type(name) == "string" and forever[name] then
+		return forever[name]
+	end
 	return 0
 end
 

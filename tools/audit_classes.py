@@ -111,9 +111,9 @@ SELF_SPELLS = {
 FINISHERS = {"rip", "ferocious bite", "eviscerate", "slice and dice", "rupture", "kidney shot", "expose armor"}
 STEALTH_OPENERS = {"ravage", "pounce", "shred", "rake", "claw", "ambush", "cheap shot", "garrote", "sinister strike"}
 # Druid spells each form can cast
-CAT = {"faerie fire", "claw", "shred", "rake", "rip", "ferocious bite", "tiger's fury", "ravage", "pounce", "prowl",
+CAT = {"faerie fire", "feral charge", "shifting power", "primal bite", "claw", "shred", "rake", "rip", "ferocious bite", "tiger's fury", "ravage", "pounce", "prowl",
        "faerie fire (feral)", "feral charge cat", "mangle (cat)", "mangle", "berserk", "cower", "dash"}
-BEAR = {"faerie fire", "maul", "swipe", "growl", "demoralizing roar", "bash", "enrage", "frenzied regeneration",
+BEAR = {"faerie fire", "feral charge", "primal bite", "maul", "swipe", "growl", "demoralizing roar", "bash", "enrage", "frenzied regeneration",
         "faerie fire (feral)", "feral charge", "mangle (bear)", "mangle", "lacerate", "berserk"}
 # Data keys whose game name a plain split of the key doesn't give
 NAME_OVERRIDE = {"FaerieFireFeral": "Faerie Fire (Feral)", "Moonkin": "Moonkin Form", "DireBear": "Dire Bear Form",
@@ -221,10 +221,31 @@ C_Spell.GetSpellPowerCost = function(id)
 	return {}
 end
 C_Spell.IsSpellUsable = function(id) return KNOWN[id] == true, false end
+-- AUDIT_FAR: the target stands 15 yards away (melee out of range, charges in range)
+if os.getenv("AUDIT_FAR") then
+	C_Spell.IsSpellInRange = function(id)
+		local n = (nm(id) or ""):lower()
+		if n:find("charge") or n:find("intercept") then return true end
+		return false
+	end
+	IsSpellInRange = function() return 0 end
+	IsActionInRange = function() return nil end
+	UnitDistanceSquared = function(u) if u == "target" then return 225, true end return 0, true end
+	local gi = C_Spell.GetSpellInfo
+	C_Spell.GetSpellInfo = function(id)
+		local t = gi(id)
+		if t then
+			local n = (t.name or ""):lower()
+			if n:find("charge") or n:find("intercept") then t.minRange, t.maxRange = 8, 25 else t.minRange, t.maxRange = 0, 5 end
+		end
+		return t
+	end
+end
 C_Spell.IsSpellHarmful = function(id) local n = nm(id); return n ~= nil and not SELF_OK[n:lower()] end
 -- seconds of cooldown by name, from the addon's own table
 local CDS = {}
 for id, sec in pairs(ns.COOLDOWNS or {}) do local n = nm(id); if n then CDS[n:lower()] = sec end end
+for n, sec in pairs(ns.FOREVER_COOLDOWNS or {}) do CDS[n:lower()] = CDS[n:lower()] or sec end
 
 -- cooldowns the addon's table doesn't have (the game tells it in play)
 for n, sec in pairs({ premeditation = 60, vanish = 300, ["adrenaline rush"] = 300, preparation = 600,
@@ -321,6 +342,13 @@ function RUN_SCENARIO(role, level, form, hidden, talents, block, secretPower)
 		pcall(ns.Tick)
 		update(0.2)
 		local id, q = top()
+		if os.getenv("AUDIT_DEBUG") and step == 1 and FORM_NOW and FORM_NOW.key == "CatForm" then
+			local D = ns.Spell.Druid
+			io.stderr:write(("DBG claw=%s fc=%s fc2=%s known=%s/%s res=%s hostile=%s err=%s\n"):format(
+				tostring(ns.API.RangeState(D.Claw, { hostile = true })), tostring(ns.API.RangeState(1238122, { hostile = true })),
+				tostring(ns.API.RangeState(D.FeralCharge, { hostile = true })), tostring(KNOWN[1238122]), tostring(KNOWN[D.FeralCharge]),
+				tostring(ns.API.Resolve(1238122)), tostring(ns.API.Hostile()), tostring(C_Spell.IsSpellInRange(D.Claw, "target")) .. "/" .. tostring(ns.SpellInRange(D.Claw)) .. "/" .. tostring(ns.API.NeedsRange(D.Claw, {hostile=true})) .. "/" .. tostring((ns.API.TargetRangeBand("target")))))
+		end
 		if id then
 			any = true
 			local n = lname(id)
@@ -402,6 +430,24 @@ end
 """
 
 
+def forever_learn(cls):
+    """Level each ability is learned on WoW Forever (tools/fixtures/forever_class_data.json,
+    from Forever's game files); talents at the earliest level their row allows. The
+    hand-written LEARN table above only fills in what that file doesn't list."""
+    path = os.path.join(ROOT, "tools", "fixtures", "forever_class_data.json")
+    out = dict(LEARN[cls])
+    try:
+        data = json.load(open(path, encoding="utf-8"))[cls.lower()]["abilities"]
+    except (OSError, KeyError):
+        return out
+    for name, a in data.items():
+        if a.get("level") is not None and not a.get("passive"):
+            out[name.lower()] = max(1, a["level"])
+    out["faerie fire (feral)"] = 99  # not on Forever: plain Faerie Fire works in forms
+    out["elune's light"] = 99
+    return out
+
+
 def lua_set(L, items):
     t = L.table()
     for x in items:
@@ -424,7 +470,7 @@ def run_class(cls, cid):
         g.RACIAL_ID = int(os.environ["AUDIT_RACIAL"])
     g.PYNAMES = L.table_from({int(k): v for k, v in names["ids"].items()})
     g.PYALL = L.table_from(names["names"])
-    g.PYLEARN = L.table_from(LEARN[cls])
+    g.PYLEARN = L.table_from(forever_learn(cls))
     g.OVERRIDE = L.table_from(NAME_OVERRIDE)
     g.AURA_OK = lua_set(L, AURA_SPELLS)
     g.SELF_OK = lua_set(L, SELF_SPELLS)

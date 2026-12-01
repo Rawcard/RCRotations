@@ -2590,6 +2590,10 @@ local function heldHarmfulAura(spellID)
 	return exp and now < exp or false
 end
 
+ns.API.HeldHarmful = function(spellID)
+	return heldHarmfulAura(spellID)
+end
+
 local function familyOf(name)
 	if type(name) ~= "string" or name == "" then
 		return nil
@@ -2764,9 +2768,113 @@ local function auraBySpellName(unit, name, filter)
 	end
 end
 
+-- Shapeshift forms, stances and stealth come from the form API, not auras:
+-- WoW Forever hides your buffs in combat, so an aura check would think a cat
+-- is out of Cat Form (and suggest caster spells). Answers true/false for a
+-- form spell, nil for anything else.
+local FORM_KEYS = {
+	Druid = { CatForm = "cat", BearForm = "bear", DireBear = "bear", Moonkin = "moonkin", TravelForm = "travel",
+		AquaticForm = "aquatic", TreeofLife = "tree", Prowl = "stealth" },
+	Priest = { Shadowform = "shadow" },
+	Warrior = { BattleStance = "battle", DefensiveStance = "defensive", BerserkerStance = "berserker" },
+	Rogue = { Stealth = "stealth" },
+}
+local FORM_IDS = { cat = { 1 }, bear = { 5, 8 }, moonkin = { 31 }, travel = { 3 }, aquatic = { 4 }, tree = { 2 },
+	shadow = { 28 }, battle = { 17 }, defensive = { 18 }, berserker = { 19 } }
+local formByName
+local function formKind(spellID)
+	if not formByName then
+		formByName = {}
+		for class, keys in pairs(FORM_KEYS) do
+			local book = ns.Spell and ns.Spell[class]
+			for key, kind in pairs(keys) do
+				local id = book and book[key]
+				local n = id and ns.API.SpellName and ns.API.SpellName(id)
+				if type(n) == "string" and n ~= "" then
+					formByName[normName(n)] = kind
+				end
+				if id then
+					formByName[id] = kind
+				end
+			end
+		end
+	end
+	if formByName[spellID] then
+		return formByName[spellID]
+	end
+	local n = ns.API.SpellName and ns.API.SpellName(spellID)
+	return type(n) == "string" and formByName[normName(n)] or nil
+end
+ns.API.FormKind = formKind
+local function plain(v)
+	if issecretvalue and issecretvalue(v) then
+		return nil
+	end
+	return v
+end
+function ns.API.FormState(spellID)
+	local kind = spellID and formKind(spellID)
+	if not kind then
+		return nil
+	end
+	if kind == "stealth" then
+		if not IsStealthed then
+			return nil
+		end
+		local ok, v = pcall(IsStealthed)
+		v = ok and plain(v)
+		if v == nil then
+			return nil
+		end
+		return v and true or false
+	end
+	local fid
+	if GetShapeshiftFormID then
+		local ok, v = pcall(GetShapeshiftFormID)
+		fid = ok and plain(v) or nil
+	end
+	local index
+	if GetShapeshiftForm then
+		local ok, v = pcall(GetShapeshiftForm)
+		index = ok and tonumber(plain(v)) or nil
+	end
+	if index == 0 then
+		return false
+	end
+	-- the active form's own spell, by name (works with any rank or custom ID)
+	if index and index > 0 and GetShapeshiftFormInfo then
+		local ok, _, active, _, sid = pcall(GetShapeshiftFormInfo, index)
+		sid = ok and plain(sid)
+		if sid then
+			local k = formKind(sid)
+			if k then
+				return k == kind
+			end
+		end
+	end
+	if fid then
+		for _, want in ipairs(FORM_IDS[kind] or {}) do
+			if fid == want then
+				return true
+			end
+		end
+		return false
+	end
+	if index == nil and fid == nil then
+		return nil
+	end
+	return nil
+end
+
 function ns.API.HasAura(spellID, unit, filter)
 	unit = unit or "player"
 	filter = filter or "HELPFUL"
+	if unit == "player" and filter == "HELPFUL" then
+		local inForm = ns.API.FormState(spellID)
+		if inForm ~= nil then
+			return inForm, inForm and 9999 or 0
+		end
+	end
 	if predict then
 		local resolved = ns.API.Resolve(spellID) or spellID
 		local name = ns.API.SpellName(resolved or spellID)

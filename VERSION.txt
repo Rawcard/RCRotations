@@ -1,4 +1,12 @@
-1.5.30
+1.5.31
+
+# 1.5.31
+
+- Combo point finishers in Options > Rotation (Rogues and Druids only): pick a finisher from the
+  dropdown (Rip, Ferocious Bite; Eviscerate, Slice and Dice, Rupture, Kidney Shot, Expose Armor)
+  and slide how many combo points it's suggested at. Below that number it isn't suggested and
+  you keep building; at it, it takes the place of Claw or Sinister Strike. Slide to 0 for Auto
+  (a cat's 3 while levelling / 5 at 60, a Rogue's as the rotation says). Saved per character.
 
 # 1.5.30
 

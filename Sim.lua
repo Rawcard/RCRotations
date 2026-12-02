@@ -2205,7 +2205,7 @@ function Sim.BuildQueue(rot)
 		elseif item.id then
 			local id = Sim.FormSwap(item.id) or item.id
 			local rid = resolve(id)
-			if rid and not seen[rid] and Sim.FormOk(rid) and not furyOff(id, rid) and not Sim.IsBlocked(item.id, rid) and not Sim.IsBlocked(id, rid) and canCast(rid) and onBar(rid) and test(item.c) then
+			if rid and not seen[rid] and Sim.FormOk(rid) and not furyOff(id, rid) and not Sim.IsBlocked(item.id, rid) and not Sim.IsBlocked(id, rid) and not Sim.FinisherHeld(rid) and canCast(rid) and onBar(rid) and test(item.c) then
 				q[#q + 1] = rid
 				seen[rid] = true
 			end
@@ -2238,11 +2238,56 @@ function Sim.BuildQueue(rot)
 	if not okF then
 		Sim.NoteError(errF)
 	end
+	local okR, errR = pcall(Sim.RogueFinisher, token, q, seen)
+	if not okR then
+		Sim.NoteError(errR)
+	end
 	local okG, errG = pcall(Sim.GapCloser, token, q, seen)
 	if not okG then
 		Sim.NoteError(errG)
 	end
 	return q
+end
+
+-- Rogue finishers you set a number for: at that many combo points, in place
+-- of a builder (Slice and Dice / Rupture only while not already up).
+function Sim.RogueFinisher(token, q, seen)
+	if ns.GAME ~= "forever" or token ~= "ROGUE" or not (ns.db and ns.db.cpAt) then
+		return
+	end
+	local first = q[1]
+	local kind = first and comboKindOf(first)
+	if kind == 0 or (first and kind ~= 1 and not (q.soon and q.soon[first])) then
+		return
+	end
+	local cp = V.currentComboPoints()
+	local R = ns.Spell.Rogue
+	for _, key in ipairs(Sim.FINISHER_KEYS.ROGUE) do
+		local id = R[key]
+		local n = id and Sim.FinisherAt(API.SpellName(id))
+		local rid = n and cp >= n and resolve(id)
+		local up = rid and (key == "SliceandDice" and findAura(id, "player") or key == "Rupture" and findAura(id, "target", true))
+		if rid and not up and not Sim.IsBlocked(id, rid) and onBar(rid) then
+			for i = #q, 1, -1 do
+				if q[i] == rid then
+					table.remove(q, i)
+				end
+			end
+			table.insert(q, 1, rid)
+			seen[rid] = true
+			if q.soon then
+				q.soon[rid] = nil
+			end
+			while #q > 3 do
+				table.remove(q)
+			end
+			if energyCost(rid) > power("energy") then
+				q.soon = q.soon or {}
+				q.soon[rid] = true
+			end
+			return
+		end
+	end
 end
 
 -- Gap closers. WoWSims fights start in melee range, so its rotations never
@@ -2311,6 +2356,55 @@ end
 -- level 60; /rcr cp 1-5 sets your own), Rip if it's not on the target (and
 -- the target has more than a third of its health), otherwise Ferocious Bite
 -- (trained at 24 on Forever; Rip until then).
+-- Combo point finishers you can set yourself (Options > Rotation): the
+-- number of combo points each one is suggested at. Not set = Auto: a cat's
+-- Rip and Ferocious Bite at Sim.CatFinishAt(), a Rogue's as the rotation says.
+Sim.FINISHER_KEYS = {
+	DRUID = { "Rip", "FerociousBite" },
+	ROGUE = { "Eviscerate", "SliceandDice", "Rupture", "KidneyShot", "ExposeArmor" },
+}
+function Sim.Finishers(token)
+	token = token or (ns.ClassToken and ns.ClassToken())
+	local book = ns.Spell and ns.Spell[token == "DRUID" and "Druid" or token == "ROGUE" and "Rogue" or ""]
+	local out = {}
+	for _, key in ipairs(Sim.FINISHER_KEYS[token] or {}) do
+		local id = book and book[key]
+		local name = id and API.SpellName and API.SpellName(id)
+		if name then
+			out[#out + 1] = { key = key, id = id, name = name, known = resolve(id) ~= nil }
+		end
+	end
+	return out
+end
+function Sim.FinisherAt(name)
+	local t = ns.db and ns.db.cpAt
+	local n = t and name and tonumber(t[name])
+	if n and n >= 1 and n <= 5 then
+		return n
+	end
+	return nil
+end
+function Sim.SetFinisherAt(name, n)
+	if not ns.db or not name then
+		return
+	end
+	ns.db.cpAt = ns.db.cpAt or {}
+	n = tonumber(n)
+	ns.db.cpAt[name] = (n and n >= 1 and n <= 5) and n or nil
+	if ns.InvalidateTick then
+		ns.InvalidateTick()
+	end
+end
+-- a finisher you set to N combo points isn't suggested below N
+local function finisherHeld(rid)
+	if not (ns.db and ns.db.cpAt) or comboKindOf(rid) ~= 0 then
+		return false
+	end
+	local n = Sim.FinisherAt(API.SpellName and API.SpellName(rid))
+	return n ~= nil and V.currentComboPoints() < n
+end
+Sim.FinisherHeld = finisherHeld
+
 function Sim.CatFinishAt()
 	local mine = ns.db and tonumber(ns.db.catFinishAt)
 	if mine and mine >= 1 and mine <= 5 then
@@ -2328,7 +2422,11 @@ function Sim.CatFinisher(token, q, seen)
 		return
 	end
 	local cp = V.currentComboPoints()
-	if cp < Sim.CatFinishAt() then
+	local D0 = ns.Spell.Druid
+	local auto = Sim.CatFinishAt()
+	local ripAt = Sim.FinisherAt(API.SpellName(D0.Rip)) or auto
+	local biteAt = Sim.FinisherAt(API.SpellName(D0.FerociousBite)) or auto
+	if cp < math.min(ripAt, biteAt) then
 		return
 	end
 	local first = q[1]
@@ -2351,6 +2449,40 @@ function Sim.CatFinisher(token, q, seen)
 	local ripUp = findAura(D.Rip, "target", true) ~= nil
 	local h = healthFrac("target")
 	local lowMob = type(h) == "number" and h > 0 and h < 0.35
+	-- Rip wanted but you set it for more points: wait for them (unless you
+	-- set Ferocious Bite to go first)
+	if rip and cp < ripAt then
+		if not ripUp and not lowMob and not Sim.FinisherAt(API.SpellName(D0.FerociousBite)) then
+			-- keep building: the rotation may have nothing else while Rip waits
+			if not first or (kind ~= 1 and q.soon and q.soon[first]) then
+				local claw = resolve(D0.Claw)
+				if claw and not Sim.IsBlocked(D0.Claw, claw) then
+					for i = #q, 1, -1 do
+						if q[i] == claw then
+							table.remove(q, i)
+						end
+					end
+					table.insert(q, 1, claw)
+					seen[claw] = true
+					if q.soon then
+						q.soon[claw] = nil
+					end
+					if energyCost(claw) > power("energy") then
+						q.soon = q.soon or {}
+						q.soon[claw] = true
+					end
+					while #q > 3 do
+						table.remove(q)
+					end
+				end
+			end
+			return
+		end
+		rip = nil
+	end
+	if bite and cp < biteAt then
+		bite = nil
+	end
 	local fin
 	if rip and not ripUp and not (lowMob and bite) then
 		fin = rip
@@ -2454,7 +2586,7 @@ function Sim.FillComingUp(list, q, seen, lookahead)
 		if item.id and not item.hold then
 			local id = Sim.FormSwap(item.id) or item.id
 			local rid = resolve(id)
-			if rid and not seen[rid] and Sim.FormOk(rid) and not furyOff(id, rid) and not Sim.IsBlocked(item.id, rid) and onBar(rid) then
+			if rid and not seen[rid] and Sim.FormOk(rid) and not furyOff(id, rid) and not Sim.IsBlocked(item.id, rid) and not Sim.FinisherHeld(rid) and onBar(rid) then
 				local cd = cooldownRemain(rid)
 				local usable = ns.GAME == "forever" or usableNow(rid) ~= false
 				if cd > 0 and cd <= lookahead and usable and test(item.c) then

@@ -1408,8 +1408,61 @@ def new_toon_check():
     return ok
 
 
+COMBO_UI = r"""
+local ns = {}
+for line in io.lines(ADDON_DIR .. "/" .. TOC_FILE) do
+	line = line:gsub("\r", "")
+	if line:match("%.lua$") then
+		local chunk = assert(loadfile(ADDON_DIR .. "/" .. line))
+		chunk("RCRotations", ns)
+	end
+end
+for _, ev in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD" }) do
+	for _, f in ipairs(ALLFRAMES) do
+		local fn = f.scripts.OnEvent
+		if fn and (not f.events or f.events[ev]) then pcall(fn, f, ev, "RCRotations") end
+	end
+end
+for _, fn in ipairs(TIMERS) do pcall(fn) end
+TIMERS = {}
+ns.ToggleOptions()
+local opt = ns.UI.options
+CU_SHOWN = opt and opt.RefreshCombo and opt.RefreshCombo() and true or false
+local names = {}
+for _, f in ipairs(ns.Sim.Finishers()) do names[#names + 1] = f.name end
+CU_NAMES = table.concat(names, ",")
+if #names > 0 then
+	ns.Sim.SetFinisherAt(names[1], 4)
+	CU_SET = ns.Sim.FinisherAt(names[1])
+	ns.Sim.SetFinisherAt(names[1], 0)
+	CU_CLEARED = ns.Sim.FinisherAt(names[1]) == nil
+end
+"""
+
+
+def combo_ui_check():
+    """The combo point finisher card shows for Rogues and Druids only."""
+    ok_all = True
+    for cls, cid, want in (("DRUID", 11, True), ("ROGUE", 4, True), ("MAGE", 8, False), ("WARRIOR", 1, False)):
+        L = lupa_mod.LuaRuntime(unpack_returned_tuples=True)
+        g = L.globals()
+        g.ADDON_DIR = ROOT
+        g.TOC_FILE = "RCRotations_Camelot.toc"
+        g.BUILD_TOC = 16001
+        g.CLASS_FILE = cls
+        g.CLASS_ID = cid
+        g.NO_SECRETS_WANTED = False
+        L.execute(open(os.path.join(ROOT, "tools", "forever_env.lua"), encoding="utf-8").read() + "\n" + COMBO_UI)
+        ok = bool(g.CU_SHOWN) == want and (not want or (g.CU_SET == 4 and g.CU_CLEARED))
+        ok_all = ok_all and ok
+        print("%s combo point card %s for %s (%s)" % ("OK  " if ok else "FAIL", "shown" if g.CU_SHOWN else "hidden", cls,
+                                                     g.CU_NAMES))
+    return ok_all
+
+
 def main():
     failed = 0 if new_toon_check() else 1
+    failed += 0 if combo_ui_check() else 1
     allmissing = set()
     for cls, cid in CLASSES:
         try:

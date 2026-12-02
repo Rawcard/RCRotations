@@ -713,6 +713,117 @@ local function ensureOptions()
 			ns.ShowCopyLink(ns.WORKSHOP_URL)
 		end
 	end)
+	-- Combo point finishers (Rogues and Druids only): pick a finisher from the
+	-- dropdown, then slide how many combo points it's suggested at (Auto = the
+	-- default). Saved per character.
+	local cpCard = makeCard(simPage, "OPT_CARD_COMBO", 8, -446, 648, 84)
+	local cpLabel = cpCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	cpLabel:SetPoint("TOPLEFT", 16, -32)
+	cpLabel:SetText(ns.T("OPT_CP_FINISHER"))
+	cpLabel:SetTextColor(0.92, 0.92, 0.92)
+	local cpDrop = makeListBtn(cpCard, 170, "")
+	cpDrop:SetHeight(22)
+	cpDrop:SetPoint("TOPLEFT", 16, -50)
+	local cpMenu = CreateFrame("Frame", nil, cpCard, "BackdropTemplate")
+	cpMenu:SetPoint("TOPLEFT", cpDrop, "BOTTOMLEFT", 0, -2)
+	cpMenu:SetSize(170, 10)
+	cpMenu:SetFrameStrata("FULLSCREEN_DIALOG")
+	cpMenu:SetBackdrop({
+		bgFile = "Interface\\Buttons\\WHITE8x8",
+		edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+		tile = true,
+		tileSize = 8,
+		edgeSize = 8,
+		insets = { left = 2, right = 2, top = 2, bottom = 2 },
+	})
+	cpMenu:SetBackdropColor(0.04, 0.04, 0.04, 0.98)
+	cpMenu:SetBackdropBorderColor(0.55, 0.45, 0.18, 1)
+	cpMenu:Hide()
+	cpMenu.rows = {}
+	local cpValueLabel = cpCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	cpValueLabel:SetPoint("TOPLEFT", 210, -32)
+	cpValueLabel:SetTextColor(0.92, 0.92, 0.92)
+	local cpBar = makeBarSlider(cpCard, 240, 0, 5, 1)
+	cpBar:SetPoint("TOPLEFT", 210, -54)
+	local cpHint = cpCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	cpHint:SetPoint("TOPLEFT", 470, -34)
+	cpHint:SetPoint("RIGHT", -16, 0)
+	cpHint:SetHeight(44)
+	cpHint:SetJustifyH("LEFT")
+	cpHint:SetJustifyV("TOP")
+	cpHint:SetTextColor(0.65, 0.65, 0.65)
+	cpHint:SetText(ns.T("OPT_CP_HINT"))
+	local cpPick
+	local function cpRender()
+		local list = ns.Sim and ns.Sim.Finishers and ns.Sim.Finishers() or {}
+		if #list == 0 then
+			return
+		end
+		local cur
+		for _, f in ipairs(list) do
+			if f.name == cpPick then
+				cur = f
+			end
+		end
+		cur = cur or list[1]
+		cpPick = cur.name
+		cpDrop:SetText(cur.name .. (cur.known and "" or " |cff808080(" .. ns.T("OPT_CP_NOT_LEARNED") .. ")|r") .. "  v")
+		local n = ns.Sim.FinisherAt(cur.name)
+		cpBar:SetValue(n or 0)
+		if n then
+			cpValueLabel:SetText(ns.T("OPT_CP_AT"):format(n))
+		else
+			local auto = ns.ClassToken and ns.ClassToken() == "DRUID" and ns.Sim.CatFinishAt and ns.Sim.CatFinishAt()
+			cpValueLabel:SetText(auto and ns.T("OPT_CP_AUTO_N"):format(auto) or ns.T("OPT_CP_AUTO_ROT"))
+		end
+	end
+	cpBar.OnValueChanged = function(_, value)
+		if cpPick and ns.Sim and ns.Sim.SetFinisherAt then
+			ns.Sim.SetFinisherAt(cpPick, value > 0 and value or nil)
+		end
+		cpRender()
+	end
+	cpDrop:SetScript("OnClick", function()
+		if cpMenu:IsShown() then
+			cpMenu:Hide()
+			return
+		end
+		local list = ns.Sim and ns.Sim.Finishers and ns.Sim.Finishers() or {}
+		for i, f in ipairs(list) do
+			local row = cpMenu.rows[i]
+			if not row then
+				row = makeListBtn(cpMenu, 162, "")
+				row:SetPoint("TOPLEFT", 4, -4 - (i - 1) * 20)
+				cpMenu.rows[i] = row
+			end
+			local at = ns.Sim.FinisherAt(f.name)
+			row:SetText(f.name .. (at and ("  (" .. at .. ")") or ""))
+			row:SetScript("OnClick", function()
+				cpPick = f.name
+				cpMenu:Hide()
+				cpRender()
+			end)
+			row:Show()
+		end
+		for i = #list + 1, #cpMenu.rows do
+			cpMenu.rows[i]:Hide()
+		end
+		cpMenu:SetHeight(8 + #list * 20)
+		cpMenu:Show()
+	end)
+	cpCard:SetScript("OnHide", function()
+		cpMenu:Hide()
+	end)
+	frame.RefreshCombo = function()
+		local token = ns.ClassToken and ns.ClassToken()
+		local show = (token == "ROGUE" or token == "DRUID") and ns.Sim and ns.Sim.Finishers and #ns.Sim.Finishers() > 0
+		cpCard:SetShown(show and true or false)
+		if show then
+			cpRender()
+		end
+		return show
+	end
+
 	local simNote = simPage:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	simNote:SetPoint("TOPLEFT", appCard, "BOTTOMLEFT", 8, -14)
 	simNote:SetPoint("RIGHT", simPage, "RIGHT", -16, 0)
@@ -751,7 +862,9 @@ local function ensureOptions()
 			names[#names + 1] = b.name
 		end
 		blockText:SetText(ns.T("OPT_SIM_BLOCKED"):format(#names > 0 and table.concat(names, ", ") or "-"))
-		simNote:SetText(ns.T("OPT_SIM_NOTE"))
+		-- Rogues and Druids get the combo point card where the note sits
+		local combo = frame.RefreshCombo and frame.RefreshCombo()
+		simNote:SetText(combo and "" or ns.T("OPT_SIM_NOTE"))
 	end
 
 	local extra = scrollPage("RCRotationsExtraScroll", 570)

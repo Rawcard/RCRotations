@@ -257,6 +257,12 @@ local function lname(id) local n = nm(id); return n and n:lower() or ("spell" ..
 function RUN_SCENARIO(role, level, form, hidden, talents, block, secretPower)
 	SECRET_POWER = secretPower or ENV_SECRET_POWER
 	ns.db.simBlock = block and { [block] = true } or nil
+	-- AUDIT_CPAT="Rip=5,Eviscerate=2": finishers set in Options
+	ns.db.cpAt = nil
+	if os.getenv("AUDIT_CPAT") then
+		ns.db.cpAt = {}
+		for k, v in os.getenv("AUDIT_CPAT"):gmatch("([^=,]+)=(%d)") do ns.db.cpAt[k] = tonumber(v) end
+	end
 	LEVEL, CP, STEALTH, CD, ENERGY = level, 0, false, {}, 80
 	FORM_NOW = form and FORMS[form] or nil
 	if CLASS_FILE == "WARRIOR" then
@@ -342,6 +348,10 @@ function RUN_SCENARIO(role, level, form, hidden, talents, block, secretPower)
 		pcall(ns.Tick)
 		update(0.2)
 		local id, q = top()
+		if os.getenv("AUDIT_DEBUG2") then
+			io.stderr:write(("DBG2 cp=%s q1=%s kind=%s at=%s err=%s\n"):format(tostring(CP), tostring(q[1] and nm(q[1])),
+				tostring(q.soon and q[1] and q.soon[q[1]]), tostring(ns.Sim.FinisherAt("Eviscerate")), tostring(ns.Sim.errors and ns.Sim.errors[1] and (ns.Sim.errors[1].err or ns.Sim.errors[1]))))
+		end
 		if os.getenv("AUDIT_DEBUG") and step == 1 and FORM_NOW and FORM_NOW.key == "CatForm" then
 			local D = ns.Spell.Druid
 			io.stderr:write(("DBG claw=%s fc=%s fc2=%s known=%s/%s res=%s hostile=%s err=%s\n"):format(
@@ -352,7 +362,7 @@ function RUN_SCENARIO(role, level, form, hidden, talents, block, secretPower)
 		if id then
 			any = true
 			local n = lname(id)
-			out.seq[#out.seq + 1] = nm(id) or tostring(id)
+			out.seq[#out.seq + 1] = (nm(id) or tostring(id)) .. ((FINISH[n] and os.getenv("AUDIT_CPAT")) and ("@" .. CP) or "")
 			if not KNOWN[id] then prob("suggests " .. tostring(nm(id)) .. " (" .. id .. "), not learned at " .. level) end
 			local fk = FORM_NOW and FORM_NOW.key
 			local cform = fk == "CatForm" and "cat" or (fk == "BearForm" and "bear") or nil
@@ -397,6 +407,11 @@ function RUN_SCENARIO(role, level, form, hidden, talents, block, secretPower)
 		end
 	end
 	if not any then prob("nothing suggested in combat") end
+	for _, e in ipairs(ns.Sim.errors or {}) do
+		prob("addon error: " .. tostring(e.err or e))
+		break
+	end
+	if ns.Sim.errors then wipe(ns.Sim.errors) end
 	-- a cat (or a Rogue) has to get to its builders
 	if form == "cat" or CLASS_FILE == "ROGUE" then
 		local built = false

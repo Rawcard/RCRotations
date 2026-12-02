@@ -2,6 +2,12 @@
 local addonName, ns = ...
 ns.CHANGELOG = {
 	{
+		version = "1.5.31",
+		items = {
+			"Combo point finishers in Options > Rotation (Rogues and Druids only): pick a finisher from the dropdown (Rip, Ferocious Bite; Eviscerate, Slice and Dice, Rupture, Kidney Shot, Expose Armor) and slide how many combo points it's suggested at. Below that number it isn't suggested and you keep building; at it, it takes the place of Claw or Sinister Strike. Slide to 0 for Auto (a cat's 3 while levelling / 5 at 60, a Rogue's as the rotation says). Saved per character.",
+		},
+	},
+	{
 		version = "1.5.30",
 		items = {
 			"Feral finishers. The WoWSims cat rotation is made for long boss fights with the Predatory Discipline talent; without it, once Rip was up it never spent combo points and kept suggesting Claw at 5, and while levelling mobs die before you get to 5 anyway. Now it finishes at 3 combo points while levelling (5 at level 60): Rip if Rip isn't on the target, otherwise Ferocious Bite (from level 24 on Forever). On a mob under a third of its health it skips Rip and uses Ferocious Bite. If you don't have enough energy yet, the finisher shows as \"coming up\" so you pool for it. Choose your own number with /rcr cp 1-5 (/rcr cp auto for the default).",
@@ -18,15 +24,6 @@ ns.CHANGELOG = {
 			"Faerie Fire in Cat and Bear Form: on WoW Forever the normal Faerie Fire (trained at 18) works in forms, and there's no separate Faerie Fire (Feral). 1.5.28 wrongly swapped it for Faerie Fire (Feral) in a form, so it only showed in caster form. It shows in Cat and Bear Form again.",
 			"Waiting for energy now shows the ability you'll press next (Claw) instead of a racial on a 3-minute cooldown.",
 			"Racials (Blood Fury, Berserking, War Stomp, Elune's Light) had no cooldown known while Forever hides cooldowns in combat, so one used racial looked ready again. Their cooldowns are now built in.",
-		},
-	},
-	{
-		version = "1.5.28",
-		items = {
-			"Feral Druid fixes (from a player's report): - Faerie Fire was suggested over and over. The addon looked for the debuff on you instead of on the target, so it always thought it had fallen off. It now looks on the target. - In Cat or Bear Form, Faerie Fire now means Faerie Fire (Feral) (undone in 1.5.29: not on Forever). Caster spells are no longer suggested in a form; nor are cat or bear abilities in caster form. - With Faerie Fire switched off, only Attack was left. In combat WoW Forever hides your buffs, so the addon thought you weren't in Cat Form. Forms, stances and stealth are now read from the game's form and stealth state, not from buffs. - Stealth openers: with a hostile target, out of combat in Cat Form it suggests Prowl; while prowling, Ravage (or Pounce, Shred, Rake, Claw at lower levels). - The cat rotation is used whenever you're in Cat Form, the bear rotation in Bear Form. Below level 20 the built-in cat and bear lists are used instead of the caster starter. - Tank rotation out of Bear Form: it now asks for (Dire) Bear Form first.",
-			"Rogue: Stealth out of combat with a hostile target, then Cheap Shot, Ambush or Garrote.",
-			"WoW Forever in combat with no aura list at all: debuffs you just cast (Faerie Fire, Demoralizing Roar...) and buffs you just cast (Battle Shout, Lightning Shield...) still count as up, so they aren't suggested again every global cooldown.",
-			"Checked every class and spec at levels 10, 20, 40 and 60 with a new test (tools/audit_classes.py).",
 		},
 	},
 }

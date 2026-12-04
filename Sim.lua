@@ -1441,11 +1441,14 @@ end
 -- ------------------------------------------------------------ Auto (Forever)
 -- WoW Forever bundles the WoWSims Forever rotations (SimData_Forever.lua), each
 -- tagged with its role and the talent points of the build it was made for,
--- plus a starter rotation for levels 1-19. "Auto" (the default) picks the
--- starter below level 20, then the rotation for your playstyle whose talents
--- are closest to yours.
+-- plus a starter rotation for levels 1-9 and levelling rotations for 10-59
+-- (SimData_Levelling.lua). "Auto" (the default) picks the starter below level
+-- 10 (or with no talent points yet), then the levelling rotation for your
+-- playstyle and the tree you put the most points in, then at 60 the end-game
+-- rotation whose talents are closest to yours.
 Sim.AUTO = "auto"
-Sim.STARTER_LEVEL = 20
+Sim.STARTER_LEVEL = 10
+Sim.ENDGAME_LEVEL = 60
 
 local talentCache, talentAt = nil, -999
 -- Points spent in each talent tree, e.g. {0, 11, 40}.
@@ -1511,37 +1514,60 @@ function Sim.AutoPick(list, token)
 			return rot
 		end
 	end
-	local starter, cands = nil, {}
 	local want = wantedRole(token)
-	for _, rot in ipairs(list or {}) do
-		if rot.starter then
-			starter = starter or rot
-		elseif rot.role and not rot.imported and not rot.workshop and rot.role == want then
-			cands[#cands + 1] = rot
-		end
-	end
 	if not want then
 		return nil
 	end
 	local level = num(call(UnitLevel, "player"), 60)
-	-- a Druid in Cat or Bear Form: that form's rotation (below level 20 the
-	-- starter is a caster one, so the built-in cat/bear list instead)
-	local form = token == "DRUID" and Sim.DruidForm and Sim.DruidForm()
-	if form == "cat" or form == "bear" then
-		if level < Sim.STARTER_LEVEL then
-			return nil
+	local endgame = level >= Sim.ENDGAME_LEVEL
+	local mine = Sim.TalentPoints()
+	local spent = (mine[1] or 0) + (mine[2] or 0) + (mine[3] or 0)
+	local starter
+	for _, rot in ipairs(list or {}) do
+		if rot.starter then
+			starter = starter or rot
 		end
-		local want2 = form == "cat" and "damage" or "tank"
+	end
+	-- its required talent (seal twisting needs Unsealed Wrath)
+	local function hasRequired(rot)
+		if not rot.requires then
+			return true
+		end
+		return (API.Known and API.Known(rot.requires)) and true or false
+	end
+	local function pickFrom(stageLevelling)
+		local cands = {}
 		for _, rot in ipairs(list or {}) do
-			if not rot.starter and not rot.imported and not rot.workshop and rot.role == want2
-				and (rot.file or ""):find(form == "cat" and "feralcat" or "feralbear", 1, true) then
-				return rot
+			if not rot.starter and not rot.imported and not rot.workshop and (rot.levelling and true or false) == stageLevelling
+				and rot.role == want and hasRequired(rot) then
+				cands[#cands + 1] = rot
+			end
+		end
+		return cands
+	end
+	-- a Druid in Cat or Bear Form: that form's rotation
+	local form = token == "DRUID" and Sim.DruidForm and Sim.DruidForm()
+	if (form == "cat" or form == "bear") and level >= Sim.STARTER_LEVEL then
+		local want2 = form == "cat" and "damage" or "tank"
+		local key = form == "cat" and "feralcat" or "feralbear"
+		-- this stage's (levelling or end game) first, else the other's
+		for _, lev in ipairs({ not endgame, endgame }) do
+			for _, rot in ipairs(list or {}) do
+				if not rot.starter and not rot.imported and not rot.workshop and rot.role == want2
+					and (rot.levelling and true or false) == lev and (rot.file or ""):find(key, 1, true) then
+					return rot
+				end
 			end
 		end
 		return nil
 	end
-	if starter and level < Sim.STARTER_LEVEL then
+	-- levels 1-9, or no talent points yet: the class's starter
+	if starter and (level < Sim.STARTER_LEVEL or (not endgame and spent == 0)) then
 		return starter
+	end
+	local cands = pickFrom(not endgame)
+	if #cands == 0 then
+		cands = pickFrom(endgame) -- no levelling rotation for this role: the end-game ones
 	end
 	if #cands == 0 then
 		return starter
@@ -1556,10 +1582,13 @@ function Sim.AutoPick(list, token)
 			return rot
 		end
 	end
-	local mine = Sim.TalentPoints()
 	local best, bestScore = cands[1], -1
 	for _, rot in ipairs(cands) do
 		local score = rot.talents and similarity(mine, rot.talents) or 0
+		-- a rotation built around a talent you have beats the plain one
+		if rot.requires then
+			score = score + 0.5
+		end
 		if score > bestScore + 1e-9 then
 			best, bestScore = rot, score
 		end

@@ -6,8 +6,9 @@ the spells the addon gets hung up on.
   python3 tools/play_classes.py              # summary + every problem
   python3 tools/play_classes.py DRUID -v     # one class, every sequence
 
-For each class, each of its WoW Forever rotations (the starter below level
-20, then every WoWSims rotation), at levels 10/15 (starter) or 20/30/40/50/60,
+For each class, each of its WoW Forever rotations (the starter for levels 1-9,
+the levelling rotations for 10-59, the WoWSims end-game ones for 60), at levels
+5/9 (starter), 10/20/30/40/50 (levelling) or 60 (end game),
 in two worlds:
   visible  the game shows the addon everything
   hidden   Forever in combat: no buffs or debuffs, energy, combo points and
@@ -51,11 +52,11 @@ STACKING = {"sunder armor", "expose armor", "faerie fire", "faerie fire (feral)"
 # a rotation's main filler, cast over and over on purpose
 FILLER = {"frostbolt", "fireball", "shadow bolt", "smite", "wrath", "lightning bolt", "arcane blast", "mind flay",
           "heroic strike", "sinister strike", "maul", "claw", "raptor strike", "searing pain", "arcane explosion",
-          "starfire", "holy fire", "mutilate", "backstab", "lacerate", "auto shot", "steady shot"}
+          "starfire", "holy fire", "wrack", "mutilate", "backstab", "lacerate", "auto shot", "steady shot"}
 # damage spells whose aura is a side effect (chill, slow, ground effect, channel)
 SIDE_EFFECT = {"thunder clap", "hemorrhage", "frostbolt", "fireball", "frostfire bolt", "blizzard", "wing clip",
                "mind flay", "consecration", "flamestrike", "arcane missiles", "hurricane", "rain of fire",
-               "drain life", "drain soul", "holy shield", "mortal strike", "bloodthirst"}
+               "drain life", "drain soul", "wrack", "holy shield", "mortal strike", "bloodthirst"}
 # self buffs a rotation re-casts on purpose (seal twisting, combo point refresh)
 RECAST_OK = {"ice barrier", "seal of righteousness", "seal of command", "seal of the crusader", "seal of wisdom", "seal of light",
              "seal of justice", "seal of fury", "slice and dice", "tiger's fury", "bloodrage", "berserker rage",
@@ -188,6 +189,8 @@ function RUN_PLAY(file, level, form, hidden)
 		if CLASS_FILE == "DRUID" then
 			if n == "cat form" then FORM_NOW = FORMS.cat elseif n == "bear form" or n == "dire bear form" then FORM_NOW = FORMS.bear end
 		end
+		-- debuffs a cast puts on the target besides its own (talents)
+		if n == "searing pain" then addAura(AURAS.target, 1293696, 10) end
 		local cost = PYENERGY[n]
 		if cost then ENERGY = math.max(0, ENERGY - cost) end
 		if FINISH[n] then CP = 0 elseif BUILDERS[n] then CP = math.min(5, CP + 1) end
@@ -303,7 +306,8 @@ function ROT_LIST()
 	local bundled = ns.SimData and ns.SimData.specs and ns.SimData.specs[CLASS_FILE]
 	local out = {}
 	for _, rot in ipairs(bundled and bundled[0] or {}) do
-		out[#out + 1] = { file = rot.file, name = rot.name, role = rot.role or "", starter = rot.starter and true or false }
+		out[#out + 1] = { file = rot.file, name = rot.name, role = rot.role or "", starter = rot.starter and true or false,
+			levelling = rot.levelling and true or false }
 	end
 	return out
 end
@@ -359,7 +363,9 @@ def run_class(cls, cid):
     rots = [dict(r) for r in g.ROT_LIST().values()]
     results = []
     for r in rots:
-        levels = [10, 15] if r["starter"] else [20, 30, 40, 50, 60]
+        levels = [6, 9] if r["starter"] else ([10, 20, 30, 40, 50] if r["levelling"] else [60])
+        if "feralcat" in (r["file"] or ""):
+            levels = [lv for lv in levels if lv >= 20]  # Cat Form comes at 20
         name = (r["name"] or "").lower()
         form = None
         if cls == "DRUID":

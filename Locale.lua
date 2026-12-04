@@ -1786,7 +1786,11 @@ end
 function ns.ApplyLocale()
 	local choice = ns.db and ns.db.locale
 	local pack = L[resolveLocale(choice)] or L.enUS
-	setmetatable(pack, { __index = L.enUS })
+	-- English is the fallback for the others (never for itself: a missing key
+	-- would look itself up forever)
+	if pack ~= L.enUS then
+		setmetatable(pack, { __index = L.enUS })
+	end
 	ns.L = pack
 end
 

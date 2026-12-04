@@ -2554,10 +2554,14 @@ end
 
 -- Debuffs that stack once per cast (Forever hides the target's debuffs, so
 -- the stacks are counted from your casts): cast -> { aura, most stacks }
+-- (auraId: a debuff with no spellbook key; dur: its length if Forever's data
+-- doesn't list it)
 local STACK_CASTS = {
 	{ class = "Warrior", cast = "SunderArmor", aura = "SunderArmor", max = 5 },
 	{ class = "Mage", cast = "Scorch", aura = "FireVulnerability", max = 5 },
 	{ class = "Druid", cast = "Lacerate", aura = "Lacerate", max = 5 },
+	-- Demonology: Searing Pain brands the target for 10 s (Demonic Brand talent)
+	{ class = "Warlock", cast = "SearingPain", auraId = 1293696, max = 1, dur = 10 },
 }
 local heldStacks = {}
 local function stackRule(spellID)
@@ -2566,7 +2570,7 @@ local function stackRule(spellID)
 		local book = ns.Spell and ns.Spell[r.class]
 		local id = book and book[r.cast]
 		if id and (id == spellID or (type(name) == "string" and ns.API.SpellName(id) == name)) then
-			return r, book[r.aura]
+			return r, r.auraId or book[r.aura]
 		end
 	end
 end
@@ -2631,7 +2635,7 @@ function ns.API.NoteTargetDebuff(spellID, remain, fromCast)
 		if rule and type(auraName) == "string" and auraName ~= "" then
 			local key = normName(auraName)
 			local real = ns.FOREVER_DEBUFFS and (ns.FOREVER_DEBUFFS[auraName] or ns.FOREVER_DEBUFFS[auraID])
-			local aexp = GetTime() + (tonumber(real) or 30)
+			local aexp = GetTime() + (tonumber(real) or rule.dur or 30)
 			local st = heldStacks[key]
 			local count = (st and st.expires > GetTime()) and math.min(rule.max, st.count + 1) or 1
 			heldStacks[key] = { count = count, expires = aexp }

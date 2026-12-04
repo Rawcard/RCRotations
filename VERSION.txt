@@ -2,6 +2,17 @@
 
 # 1.5.32
 
+- Levelling rotations. Levels 1-9: every class uses its Starter. From level 10 (your first
+  talent point), Auto picks a levelling rotation for the tree you put the most points in:
+  Arms, Fury, Protection; Retribution, Protection, plus Seal Twist once you have Unsealed Wrath
+  and Shockadin once you have Holy Shock; Feral Cat and Feral Bear (by your form) and Balance;
+  and so on for every class. They start from the WoWSims rotations, minus what only pays off in
+  long raid fights (Sunder Armor x5, Expose Armor, Recklessness, Bane of Doom, Mana Tide,
+  Faerie Fire in cat...), so mobs die faster. Warlocks Life Tap when low on mana, not at
+  level-60 mana numbers.
+- Level 60: a window congratulates you and lists the end-game (WoWSims) rotations to pick
+  from. Auto moves to the end-game rotation for your talents on its own too.
+- /rcr apl now groups the rotations: Levelling (levels 1-59), End game (level 60), and your own.
 - Lightning Shield (and other long buffs) suggested again too soon. WoW Forever hides your buffs
   in combat, so the addon remembers buffs you cast, but it only remembered most of them for
   30 seconds. Cast Lightning Shield before a pull, take the first hit half a minute later, and it

@@ -146,6 +146,10 @@ local function ensureFrame()
 	return frame
 end
 
+function Sim.PickerFrame()
+	return frame
+end
+
 local function buttonAt(i)
 	local btn = frame.buttons[i]
 	if btn then
@@ -169,8 +173,23 @@ local function buttonAt(i)
 	return btn
 end
 
+local function headerRow(btn, text)
+	btn:SetBackdropColor(0, 0, 0, 0)
+	btn:SetBackdropBorderColor(0, 0, 0, 0)
+	btn.label:SetText(text)
+	btn.label:SetTextColor(1, 0.82, 0.2)
+	btn.selected = nil
+	btn.header = true
+	btn:EnableMouse(false)
+	btn:SetScript("OnClick", nil)
+	if btn.remove then
+		btn.remove:Hide()
+	end
+end
+
 -- Show the picker for the current spec. force = open even if already chosen.
-function Sim.ShowPicker(force)
+-- sixty = the "you hit 60" window: congratulations, then the end-game rotations.
+function Sim.ShowPicker(force, sixty)
 	local list, token, spec = Sim.Rotations()
 	list = list or {}
 	if not token or not Sim.Ready() then
@@ -198,7 +217,7 @@ function Sim.ShowPicker(force)
 		end
 	end
 	if InCombatLockdown and InCombatLockdown() then
-		pendingAfterCombat = true
+		pendingAfterCombat = sixty and "sixty" or true
 		return false
 	end
 	ensureFrame()
@@ -210,6 +229,11 @@ function Sim.ShowPicker(force)
 	local name = spec > 0 and specName(spec) or (ns.ClassLabel and ns.ClassLabel())
 	frame.sub:SetText(name and T("SIM_PICK_TITLE", "Choose your %s rotation"):format(name) or T("SIM_PICK_TITLE_GENERIC", "Choose your rotation"))
 	frame.hint:SetText(T("SIM_PICK_HINT", "Saved for this character. Change it any time with /rcr apl."))
+	if sixty then
+		frame.sub:SetText(T("SIM_SIXTY_TITLE", "|cffffd100Congratulations on level 60!|r Pick your end-game rotation:"))
+		frame.hint:SetText(T("SIM_SIXTY_HINT", "Auto picks the one closest to your talents. Change it any time with /rcr apl."))
+		ns.db.sixtyShown = true
+	end
 	local width = 300
 	-- Forever: "Auto" first (starter below level 20, then the closest build to
 	-- your talents), then every rotation
@@ -219,16 +243,45 @@ function Sim.ShowPicker(force)
 		entries[1] = { auto = true, file = Sim.AUTO,
 			name = T("SIM_PICK_AUTO", "Auto: %s"):format(autoRot and autoRot.name or T("SIM_PICK_AUTO_BUILTIN", "built-in list")) }
 	end
+	-- grouped: Levelling (Starter + levelling rotations), End game (WoWSims),
+	-- then rotations you imported or made in the Workshop app
+	local levelling, endgame, own = {}, {}, {}
 	for _, rot in ipairs(list) do
-		entries[#entries + 1] = rot
+		if rot.starter or rot.levelling then
+			levelling[#levelling + 1] = rot
+		elseif rot.imported or rot.workshop then
+			own[#own + 1] = rot
+		else
+			endgame[#endgame + 1] = rot
+		end
 	end
+	local function group(title, rots)
+		if #rots == 0 then
+			return
+		end
+		if forever then
+			entries[#entries + 1] = { header = title }
+		end
+		for _, rot in ipairs(rots) do
+			entries[#entries + 1] = rot
+		end
+	end
+	if not sixty then
+		group(T("SIM_GROUP_LEVELLING", "Levelling (levels 1-59)"), levelling)
+	end
+	group(T("SIM_GROUP_ENDGAME", "End game (level 60)"), endgame)
+	group(T("SIM_GROUP_OWN", "Your rotations"), own)
 	list = entries
 	for i, rot in ipairs(list) do
 		local btn = buttonAt(i)
 		btn:ClearAllPoints()
 		btn:SetPoint("TOPLEFT", frame, "TOPLEFT", 20, -58 - (i - 1) * 32)
 		btn:SetPoint("TOPRIGHT", frame, "TOPRIGHT", rot.imported and -48 or -20, -58 - (i - 1) * 32)
-		if rot.imported then
+		btn.header = nil
+		btn:EnableMouse(true)
+		if rot.header then
+			headerRow(btn, rot.header)
+		elseif rot.imported then
 			local rm = btn.remove
 			if not rm then
 				rm = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
@@ -247,26 +300,28 @@ function Sim.ShowPicker(force)
 		elseif btn.remove then
 			btn.remove:Hide()
 		end
-		local label = rot.name
-		if i == 1 then
-			label = label .. "  |cff888888" .. T("SIM_PICK_DEFAULT", "(default)") .. "|r"
-		end
-		btn.label:SetText(label)
-		if forever then
-			local saved = savedPick(token, spec)
-			if rot.auto then
-				btn.selected = saved == nil or saved == Sim.AUTO
-			else
-				btn.selected = saved == rot.file
+		if not rot.header then
+			local label = rot.name
+			if i == 1 then
+				label = label .. "  |cff888888" .. T("SIM_PICK_DEFAULT", "(default)") .. "|r"
 			end
-		else
-			btn.selected = (rot == current) and (savedPick(token, spec) ~= nil or #list == 1)
+			btn.label:SetText(label)
+			if forever then
+				local saved = savedPick(token, spec)
+				if rot.auto then
+					btn.selected = saved == nil or saved == Sim.AUTO
+				else
+					btn.selected = saved == rot.file
+				end
+			else
+				btn.selected = (rot == current) and (savedPick(token, spec) ~= nil or #list == 1)
+			end
+			styleButton(btn, btn.selected)
+			btn:SetScript("OnClick", function()
+				choose(rot, token, spec)
+				frame:Hide()
+			end)
 		end
-		styleButton(btn, btn.selected)
-		btn:SetScript("OnClick", function()
-			choose(rot, token, spec)
-			frame:Hide()
-		end)
 		btn:Show()
 	end
 	for i = #list + 1, #frame.buttons do
@@ -308,6 +363,7 @@ end
 local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
 events:RegisterEvent("PLAYER_REGEN_ENABLED")
+events:RegisterEvent("PLAYER_LEVEL_UP")
 pcall(events.RegisterEvent, events, "PLAYER_SPECIALIZATION_CHANGED")
 pcall(events.RegisterEvent, events, "ACTIVE_TALENT_GROUP_CHANGED")
 events:SetScript("OnEvent", function(_, event, arg1, arg2)
@@ -325,8 +381,21 @@ events:SetScript("OnEvent", function(_, event, arg1, arg2)
 		end
 	elseif event == "PLAYER_REGEN_ENABLED" then
 		if pendingAfterCombat then
+			local sixty = pendingAfterCombat == "sixty"
 			pendingAfterCombat = false
-			Sim.ShowPicker(false)
+			Sim.ShowPicker(sixty, sixty)
+		end
+	elseif event == "PLAYER_LEVEL_UP" then
+		-- level 60: congratulations, and pick your end-game rotation
+		local lvl = tonumber(arg1)
+		if lvl and lvl >= (Sim.ENDGAME_LEVEL or 60) and ns.GAME == "forever" and ns.db and not ns.db.sixtyShown then
+			if C_Timer and C_Timer.After then
+				C_Timer.After(2, function()
+					Sim.ShowPicker(true, true)
+				end)
+			else
+				Sim.ShowPicker(true, true)
+			end
 		end
 	elseif event == "PLAYER_SPECIALIZATION_CHANGED" then
 		if arg1 == nil or arg1 == "player" then

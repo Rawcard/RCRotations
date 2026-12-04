@@ -27,7 +27,7 @@ local function useCharacterDB()
 		-- a new character takes your settings, but not another character's
 		-- rotation choices or role: it starts on Auto, which follows its level
 		-- and talents until you pick a rotation for it (/rcr apl)
-		snap.simPick, snap.role, snap.simBlock, snap.simPrompted = nil, nil, nil, nil
+		snap.simPick, snap.role, snap.simBlock, snap.simPrompted, snap.sixtyShown = nil, nil, nil, nil, nil
 		for k, v in pairs(snap) do
 			if RCRotationsCharDB[k] == nil then
 				RCRotationsCharDB[k] = v

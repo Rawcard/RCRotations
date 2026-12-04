@@ -743,11 +743,30 @@ do
 		end
 		AURAS_SECRET, AURAS_NONE = false, false
 	end
-	level = 60
 	local defaultRole = ({ DRUID = "hybrid", HUNTER = "range", SHAMAN = "caster" })[CLASS_FILE] or "damage"
+	-- levels 10-59: the levelling rotation for the tree with your points
+	level = 30
+	local levChecked = 0
+	for _, rot in ipairs(list) do
+		if rot.levelling and rot.talents and not rot.requires then
+			ns.db.role = (rot.role == "damage") and defaultRole or rot.role
+			pts = { rot.talents[1] * 20, rot.talents[2] * 20, rot.talents[3] * 20 }
+			local got = pick()
+			assert(got and got.levelling, ("level 30 with %s talents: a levelling rotation (got %s)"):format(rot.name, tostring(got and got.name)))
+			local same = got == rot or (got.talents and got.talents[1] * 20 == pts[1] and got.talents[2] * 20 == pts[2] and got.talents[3] * 20 == pts[3])
+			assert(same, ("level 30 with %s talents: picked %s"):format(rot.name, tostring(got.name)))
+			levChecked = levChecked + 1
+		end
+	end
+	assert(levChecked > 0 or CLASS_FILE == "ROGUE", "levelling rotations for " .. CLASS_FILE)
+	-- level 10 with a talent point: no longer the starter
+	level, pts = 10, { 1, 0, 0 }
+	ns.db.role = roles[1]
+	assert(not pick().starter, "level 10 with a talent point: past the starter")
+	level = 60
 	local checked = 0
 	for _, rot in ipairs(list) do
-		if not rot.starter and rot.talents then
+		if not rot.starter and not rot.levelling and rot.talents then
 			ns.db.role = (rot.role == "damage") and defaultRole or rot.role
 			pts = { rot.talents[1], rot.talents[2], rot.talents[3] }
 			local got = pick()
@@ -834,6 +853,45 @@ do
 	-- picker: Auto first; /rcr apl cycles Auto -> each rotation -> Auto
 	ns.db.role = roles[1]
 	step("picker", Sim.ShowPicker, true)
+	-- grouped: Levelling and End game headers, nothing clickable on a header
+	local wasCombat = COMBAT
+	COMBAT = false
+	do
+		local okP, shownP = pcall(Sim.ShowPicker, true)
+		assert(okP, "picker: " .. tostring(shownP))
+		local f = Sim.PickerFrame()
+		assert(f, "picker built (ShowPicker said " .. tostring(shownP) .. ", ready " .. tostring(Sim.Ready()) .. ")")
+		local heads, rows = {}, 0
+		for _, b in ipairs(f.buttons) do
+			if b.shown then
+				if b.header then heads[#heads + 1] = b.label.text or "" else rows = rows + 1 end
+			end
+		end
+		local joined = table.concat(heads, "|")
+		assert(joined:find("Levelling") and joined:find("End game"), "picker groups: " .. joined)
+		assert(rows == #list + 1, ("picker: Auto + every rotation (%d rows for %d)"):format(rows, #list))
+		f:Hide()
+	end
+	-- level 60: congratulations, and only the end-game rotations
+	do
+		ns.db.sixtyShown = nil
+		local wasLevel = UnitLevel
+		UnitLevel = function() return 60 end
+		fire("PLAYER_LEVEL_UP", 60)
+		update(0)
+		local f = Sim.PickerFrame()
+		assert(f.shown and (f.sub.text or ""):find("60"), "level 60 window: " .. tostring(f.sub.text))
+		for _, b in ipairs(f.buttons) do
+			if b.shown and not b.header then
+				local t = b.label.text or ""
+				assert(not t:find("levelling") and not t:find("Starter"), "level 60 window lists only end-game rotations, not " .. t)
+			end
+		end
+		assert(ns.db.sixtyShown, "level 60 window: shown once")
+		f:Hide()
+		UnitLevel = wasLevel
+	end
+	COMBAT = wasCombat
 	local seenAuto = false
 	for _ = 1, #list + 1 do
 		local _, _, isAuto = Sim.Cycle()
@@ -976,10 +1034,15 @@ do
 		end
 		-- no Unsealed Wrath yet: no waiting for the gap after a swing
 		local gap = { k = "cmp", op = ">", v = { { k = "autoTimeToNext" }, 99 } }
-		ns.Sim.BeginPass(got20)
+		assert(got20 and got20.levelling and got20.style == nil, "level 20 Ret without Unsealed Wrath: the plain levelling rotation (got " .. tostring(got20 and got20.name) .. ")")
+		local twist20
+		for _, r in ipairs(list) do if r.style == "twist" and r.levelling then twist20 = r end end
+		ns.Sim.BeginPass(twist20)
 		assert(ns.Sim.Test(gap), "before Unsealed Wrath: swing-gap wait dropped")
 		KNOWN[1310735] = true
-		ns.Sim.BeginPass(got20)
+		if ns.API.InvalidateSpells then pcall(ns.API.InvalidateSpells, true) end
+		assert(pick() == twist20, "with Unsealed Wrath: the seal twist levelling rotation")
+		ns.Sim.BeginPass(twist20)
 		assert(not ns.Sim.Test(gap), "with Unsealed Wrath: swing-gap wait kept")
 		KNOWN[1310735] = nil
 		-- Judgement on a /startattack macro still flashes

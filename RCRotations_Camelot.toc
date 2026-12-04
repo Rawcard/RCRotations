@@ -30,6 +30,7 @@ Glow.lua
 Rotations.lua
 SimData_Mists.lua
 SimData_Forever.lua
+SimData_Levelling.lua
 Sim.lua
 SimImport.lua
 Buffs.lua

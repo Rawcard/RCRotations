@@ -204,11 +204,12 @@ function UnitPower(u, t)
 	if t == 4 then return SECRET_POWER and COMBAT and NEWSECRET(CP) or CP end
 	if t == 3 then return SECRET_POWER and NEWSECRET(ENERGY or 80) or (ENERGY or 80) end
 	if t == 1 then return 50 end
+	if t == 0 or t == nil then return 2400 end -- mana: 80% of 3000
 	return 80
 end
 local oldHealth = UnitHealth
 function UnitHealth(u) if u == "player" then return PLAYER_HP or 900 end return oldHealth(u) end
-function UnitPowerMax(u, t) if t == 4 then return 5 end return 100 end
+function UnitPowerMax(u, t) if t == 4 then return 5 end if t == 0 or t == nil then return 3000 end return 100 end
 C_Spell.GetSpellCooldown = function(id)
 	local n = nm(id) or id
 	local c = CD[n]

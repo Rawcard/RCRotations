@@ -33,7 +33,7 @@ local function perm(name)
 		GetName = function(s) return s.__gname end,
 		GetParent = function() return UIParent end,
 		GetScript = function(s, e) return s.scripts[e] end,
-		SetScript = function(s, e, f) s.scripts[e] = f end,
+		SetScript = function(s, e, f) s.scripts[e] = f; if s.hooks then s.hooks[e] = nil end end, -- like the game: drops hooks
 		HookScript = function(s, e, fn) s.hooks[e] = s.hooks[e] or {}; table.insert(s.hooks[e], fn) end,
 		GetText = function(s) return s.text or "" end,
 		SetText = function(s, t) s.text = t end,

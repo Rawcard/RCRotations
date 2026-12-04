@@ -20,6 +20,9 @@ local PANEL = {
 }
 local GOLD = { 1, 0.82, 0.2 }
 
+-- RCRotations Discord: feedback, bug reports, rotation testing
+ns.DISCORD_URL = "https://discord.gg/NZSgKG4ytX"
+
 local function currentVersion()
 	local log = ns.CHANGELOG
 	return type(log) == "table" and log[1] and log[1].version or "?"
@@ -139,13 +142,15 @@ function ns.ShowCopyLink(url, titleText)
 		local hint = copy:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 		hint:SetPoint("TOP", box, "BOTTOM", 0, -10)
 		hint:SetText(ns.T("NEWS_COPY_HINT"))
-		copy:SetScript("OnShow", function(self)
+		-- HookScript, not SetScript: SetScript would drop the hook that lines
+		-- this box up beside the open window (Windows.lua)
+		copy:HookScript("OnShow", function(self)
 			self.box:SetText(self.url or "")
 			self.box:SetCursorPosition(0)
 			self.box:SetFocus()
 			self.box:HighlightText()
 		end)
-		copy:SetScript("OnHide", function(self)
+		copy:HookScript("OnHide", function(self)
 			self.box:ClearFocus()
 		end)
 	end
@@ -239,6 +244,13 @@ local function build()
 	close:SetScript("OnClick", function()
 		news:Hide()
 	end)
+	-- feedback: the RCRotations Discord (shown in the copy-the-link box)
+	local discord = goldButton(news, 150, 26, ns.T("NEWS_FEEDBACK"))
+	discord:SetPoint("RIGHT", close, "LEFT", -8, 0)
+	discord:SetScript("OnClick", function()
+		ns.ShowCopyLink(ns.DISCORD_URL, ns.T("NEWS_FEEDBACK_TITLE"))
+	end)
+	news.discordBtn = discord
 end
 
 function ns.ShowWhatsNew()

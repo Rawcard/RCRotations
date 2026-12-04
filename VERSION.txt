@@ -1,4 +1,12 @@
-1.5.34
+1.5.35
+
+# 1.5.35
+
+- What's new window: a "Feedback (Discord)" button at the bottom, for feedback, bug reports and
+  rotation testing. WoW can't open web pages, so it shows the invite link ready to copy
+  (Ctrl+C), then paste it into your browser.
+- The copy-the-link box (Discord, Workshop app) opens to the right of the window you clicked
+  it from instead of on top of it.
 
 # 1.5.34
 

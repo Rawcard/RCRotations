@@ -42,11 +42,14 @@ CLASSES = {
 # ("preset", "<class>/<spec>", "<ConstName>") from that spec's presets.ts,
 # ("defaults", "<class>/<spec>") from its defaults.siml, or None (only
 # rotation for its role). rotation: for build files with no rotation of their
-# own, the APL file they use.
+# own, the APL file they use. moved: where WoWSims put the rotation later (its
+# spec's defaults.siml); the rotation keeps its first file name, so a saved
+# choice and the levelling rotations built on it still find it.
 SOURCES = [
     # Druid
     {"file": "druid/balance/apls/default.apl.json", "name": "Balance", "role": "damage",
-     "talents": ("preset", "druid/balance", "StandardTalents")},
+     "talents": ("preset", "druid/balance", "StandardTalents"),
+     "moved": ("druid/balance/defaults.json", ("defaults", "druid/balance"))},
     {"file": "druid/feralcat/apls/adaptive.apl.json", "name": "Feral Cat", "role": "damage",
      "talents": ("preset", "druid/feralcat", "CatTalents")},
     {"file": "druid/feralbear/apls/adaptive.apl.json", "name": "Feral Bear", "role": "tank",
@@ -76,12 +79,14 @@ SOURCES = [
     {"file": "paladin/protection/apls/default.apl.json", "name": "Protection", "role": "tank",
      "talents": ("defaults", "paladin/protection")},
     # Priest
-    {"file": "priest/dps/builds/testing.build.json", "name": "Shadow", "role": "damage", "talents": "build"},
+    {"file": "priest/dps/builds/testing.build.json", "name": "Shadow", "role": "damage", "talents": "build",
+     "moved": ("priest/dps/defaults.json", ("defaults", "priest/dps"))},
     {"file": "priest/dps/builds/smite_testing.build.json", "name": "Smite", "role": "damage", "talents": "build"},
     # Rogue
     {"file": "rogue/dps/apls/default.apl.json", "name": "Rogue", "role": "damage", "talents": None},
     # Shaman
-    {"file": "shaman/elemental/builds/default.build.json", "name": "Elemental", "role": "caster", "talents": "build"},
+    {"file": "shaman/elemental/builds/default.build.json", "name": "Elemental", "role": "caster", "talents": "build",
+     "moved": ("shaman/elemental/defaults.json", ("defaults", "shaman/elemental"))},
     {"file": "shaman/enhancement/builds/default.build.json", "name": "Enhancement", "role": "melee", "talents": "build"},
     # Warlock
     {"file": "warlock/dps/builds/aff_wrack.build.json", "name": "Affliction (Wrack)", "role": "damage", "talents": "build"},
@@ -160,6 +165,11 @@ def main():
     rows = []
     for src in SOURCES:
         path = os.path.join(args.export, src["file"])
+        if not os.path.exists(path) and src.get("moved"):
+            moved, moved_talents = src["moved"]
+            if os.path.exists(os.path.join(args.export, moved)):
+                path = os.path.join(args.export, moved)
+                src = dict(src, talents=moved_talents, rotation=None)
         if not os.path.exists(path):
             conv.unsupported["missing in WoWSims Forever: " + src["file"]] += 1
             continue

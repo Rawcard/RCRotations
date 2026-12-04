@@ -15,7 +15,8 @@ if [ ! -x "$CLI" ]; then
 fi
 rm -rf "$OUT"/*
 cd "$SRC/ui/specs"
-find . \( -path '*/apls/*' -o -path '*/builds/*' \) \( -name '*.json' -o -name '*.siml' \) | sort | while read -r f; do
+# rotations and builds, and each spec's defaults.siml (where WoWSims moved some rotations)
+find . \( \( -path '*/apls/*' -o -path '*/builds/*' \) \( -name '*.json' -o -name '*.siml' \) \) -o -name 'defaults.siml' | sort | while read -r f; do
 	rel=${f#./}
 	dest="$OUT/${rel%.siml}"
 	case "$rel" in *.siml) dest="$dest.json" ;; *) dest="$OUT/$rel" ;; esac

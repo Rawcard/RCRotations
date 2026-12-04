@@ -41,6 +41,8 @@ def load_spells(wsf):
         spells[sid] = {
             "id": sid, "name": name.replace('\\"', '"'), "rank": rank, "level": f("SpellLevel"),
             "cooldown": max(f("CooldownMs") or 0, f("CategoryCooldownMs") or 0) / 1000.0,
+            "duration": (f("DurationMs") or 0) / 1000.0,
+            "charges": f("ProcCharges") or 0,
             "passive": bool(a0 & PASSIVE),
         }
     return spells
@@ -68,6 +70,8 @@ def load_class(wsf, cls, spells):
             "passive": all(r["passive"] for r in ranks),
             "level": min(levels) if levels else None,
             "cooldown": max(r["cooldown"] for r in ranks),
+            "duration": max(r["duration"] for r in ranks),
+            "charges": max(r["charges"] for r in ranks),
             "ranks": [{"id": r["id"], "rank": r["rank"], "level": r["level"]} for r in ranks],
         }
     return out
@@ -160,6 +164,28 @@ def main():
            "ns.FOREVER_COOLDOWNS = {"]
     for n in sorted(cds):
         lua.append('\t["%s"] = %g,' % (n.replace('"', '\\"'), cds[n]))
+    lua.append("}")
+    # how long your own buffs last (Forever hides them in combat: a buff you
+    # cast counts as up for this long, not a guessed 30 seconds)
+    durs = {}
+    for cls in CLASSES:
+        for n, a in data[cls]["abilities"].items():
+            if a["duration"] >= 60 and not a["passive"]:
+                durs[n] = max(durs.get(n, 0), a["duration"])
+    lua.append("")
+    lua.append("-- Buff durations in seconds by spell name (one minute or longer).")
+    lua.append("-- (by name, and by every rank's spell ID for other-language clients)")
+    lua.append("ns.FOREVER_DURATIONS = {")
+    for n in sorted(durs):
+        lua.append('\t["%s"] = %g,' % (n.replace('"', '\\"'), durs[n]))
+    ids = {}
+    for cls in CLASSES:
+        for n, a in data[cls]["abilities"].items():
+            if n in durs:
+                for r in a["ranks"]:
+                    ids[r["id"]] = durs[n]
+    for i in sorted(ids):
+        lua.append("\t[%d] = %g," % (i, ids[i]))
     lua.append("}")
     with open(os.path.join(ROOT, "ForeverData.lua"), "w", encoding="utf-8") as fh:
         fh.write("\n".join(lua) + "\n")

@@ -1,4 +1,14 @@
-1.5.31
+1.5.32
+
+# 1.5.32
+
+- Lightning Shield (and other long buffs) suggested again too soon. WoW Forever hides your buffs
+  in combat, so the addon remembers buffs you cast, but it only remembered most of them for
+  30 seconds. Cast Lightning Shield before a pull, take the first hit half a minute later, and it
+  was suggested again with 2 charges left. Buffs now count as up for their real duration from
+  Forever's own game data (Lightning Shield and Inner Fire 10 min, Battle Shout 3 min, Mark of
+  the Wild 1 hour...). Once the buff is really gone and the game shows your buffs again (out of
+  combat), it's suggested again.
 
 # 1.5.31
 

@@ -406,6 +406,20 @@ function RUN_SCENARIO(role, level, form, hidden, talents, block, secretPower)
 			out.seq[#out.seq + 1] = s1 and ("(" .. s1 .. ")") or "·"
 		end
 	end
+	-- a long buff you cast (Lightning Shield, Battle Shout, Inner Fire) still
+	-- counts as up a minute later, auras hidden or not
+	if any then
+		NOW = NOW + 60
+		pcall(ns.Tick)
+		local id2 = top()
+		local n2 = id2 and nm(id2)
+		local dur = n2 and ns.FOREVER_DURATIONS and ns.FOREVER_DURATIONS[n2]
+		local castIt = false
+		for _, sname in ipairs(out.seq) do if sname == n2 then castIt = true end end
+		if castIt and SELF_OK[n2:lower()] and dur and dur >= 120 then
+			prob(n2 .. " suggested again 60 s after casting it (it lasts " .. dur .. " s)")
+		end
+	end
 	if not any then prob("nothing suggested in combat") end
 	for _, e in ipairs(ns.Sim.errors or {}) do
 		prob("addon error: " .. tostring(e.err or e))

@@ -2633,7 +2633,10 @@ local function rememberAura(spellID, auraName, remain, fromCast)
 	end
 	local key = normName(name)
 	local family = familyOf(name)
-	local seconds = (family and FAMILY_SECONDS[family]) or 30
+	-- how long it really lasts (WoW Forever's own data, ForeverData.lua):
+	-- Lightning Shield 10 min, not a guessed 30 seconds that ran out mid-fight
+	local real = ns.FOREVER_DURATIONS and (ns.FOREVER_DURATIONS[name] or ns.FOREVER_DURATIONS[spellID])
+	local seconds = (family and FAMILY_SECONDS[family]) or real or 30
 	local exp
 	if remain and remain > 0 and remain < 9000 then
 		exp = GetTime() + remain

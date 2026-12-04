@@ -199,8 +199,8 @@ def main():
         raw = json.load(open(path, encoding="utf-8"))
         items, skipped = conv.rotation(find_rotation(raw))
         token = CLASSES[cls]
-        entry = {"name": "Starter (levels 1-19)", "file": "forever/starter/" + cls, "starter": True,
-                 "maxLevel": 19, "role": "any", "list": items}
+        entry = {"name": "Starter (levels 1-9)", "file": "forever/starter/" + cls, "starter": True,
+                 "maxLevel": 9, "role": "any", "list": items}
         data.setdefault(token, []).insert(0, entry)
         rows.append((entry["file"], sum(1 for i in items if "id" in i), skipped, 0))
 

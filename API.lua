@@ -2552,7 +2552,39 @@ function ns.API.ClearTargetDebuffs()
 	clearTargetBoundHolds()
 end
 
-function ns.API.NoteTargetDebuff(spellID)
+-- Debuffs that stack once per cast (Forever hides the target's debuffs, so
+-- the stacks are counted from your casts): cast -> { aura, most stacks }
+-- (auraId: a debuff with no spellbook key; dur: its length if Forever's data
+-- doesn't list it)
+local STACK_CASTS = {
+	{ class = "Warrior", cast = "SunderArmor", aura = "SunderArmor", max = 5 },
+	{ class = "Mage", cast = "Scorch", aura = "FireVulnerability", max = 5 },
+	{ class = "Druid", cast = "Lacerate", aura = "Lacerate", max = 5 },
+	-- Demonology: Searing Pain brands the target for 10 s (Demonic Brand talent)
+	{ class = "Warlock", cast = "SearingPain", auraId = 1293696, max = 1, dur = 10 },
+}
+local heldStacks = {}
+local function stackRule(spellID)
+	local name = ns.API.SpellName(spellID)
+	for _, r in ipairs(STACK_CASTS) do
+		local book = ns.Spell and ns.Spell[r.class]
+		local id = book and book[r.cast]
+		if id and (id == spellID or (type(name) == "string" and ns.API.SpellName(id) == name)) then
+			return r, r.auraId or book[r.aura]
+		end
+	end
+end
+function ns.API.HeldStacks(spellID)
+	local name = ns.API.SpellName(spellID)
+	local key = type(name) == "string" and normName(name) or nil
+	local st = key and heldStacks[key]
+	if st and st.expires > GetTime() then
+		return st.count
+	end
+	return nil
+end
+
+function ns.API.NoteTargetDebuff(spellID, remain, fromCast)
 	if spellID == nil or (issecretvalue and issecretvalue(spellID)) then
 		return
 	end
@@ -2563,10 +2595,29 @@ function ns.API.NoteTargetDebuff(spellID)
 	local guid = targetGuid()
 	if heldHarmfulGuid and guid and heldHarmfulGuid ~= guid then
 		wipe(heldHarmful)
+		wipe(heldStacks)
 	end
 	heldHarmfulGuid = guid
 	local name = ns.API.SpellName(spellID)
-	local exp = GetTime() + 18
+	-- how long it really lasts on Forever (ForeverData.lua), then our own
+	-- table, then 18 s: Hunter's Mark is 2 minutes, not 18 seconds
+	local real = ns.FOREVER_DEBUFFS and ((type(name) == "string" and ns.FOREVER_DEBUFFS[name]) or ns.FOREVER_DEBUFFS[spellID])
+	if not real and ns.FOREVER_DURATIONS then
+		real = (type(name) == "string" and ns.FOREVER_DURATIONS[name]) or ns.FOREVER_DURATIONS[spellID]
+	end
+	local seconds = tonumber(real) or (ns.SPELL_HOLD and tonumber(ns.SPELL_HOLD[spellID])) or 18
+	if seconds <= 0 then
+		seconds = 18
+	end
+	-- seen on the target with its time left: keep that
+	if issecretvalue and issecretvalue(remain) then
+		remain = nil
+	end
+	remain = tonumber(remain)
+	if remain and remain > 0 and remain < 9000 then
+		seconds = remain
+	end
+	local exp = GetTime() + seconds
 	if type(name) == "string" and name ~= "" then
 		heldHarmful[normName(name)] = exp
 	end
@@ -2577,14 +2628,30 @@ function ns.API.NoteTargetDebuff(spellID)
 			heldHarmful["id:" .. tostring(resolved)] = exp
 		end
 	end
+	-- a stacking debuff you just cast: one more stack (Sunder Armor x5)
+	if fromCast then
+		local rule, auraID = stackRule(spellID)
+		local auraName = auraID and ns.API.SpellName(auraID)
+		if rule and type(auraName) == "string" and auraName ~= "" then
+			local key = normName(auraName)
+			local real = ns.FOREVER_DEBUFFS and (ns.FOREVER_DEBUFFS[auraName] or ns.FOREVER_DEBUFFS[auraID])
+			local aexp = GetTime() + (tonumber(real) or rule.dur or 30)
+			local st = heldStacks[key]
+			local count = (st and st.expires > GetTime()) and math.min(rule.max, st.count + 1) or 1
+			heldStacks[key] = { count = count, expires = aexp }
+			heldHarmful[key] = aexp
+			heldHarmful["id:" .. tostring(auraID)] = aexp
+		end
+	end
 end
 
+-- up?, seconds left
 local function heldHarmfulAura(spellID)
 	local now = GetTime()
 	if type(spellID) == "number" then
 		local exp = heldHarmful["id:" .. tostring(spellID)]
 		if exp and now < exp then
-			return true
+			return true, exp - now
 		end
 	end
 	local name = ns.API.SpellName(spellID)
@@ -2592,7 +2659,10 @@ local function heldHarmfulAura(spellID)
 		return false
 	end
 	local exp = heldHarmful[normName(name)]
-	return exp and now < exp or false
+	if exp and now < exp then
+		return true, exp - now
+	end
+	return false
 end
 
 ns.API.HeldHarmful = function(spellID)
@@ -2633,7 +2703,10 @@ local function rememberAura(spellID, auraName, remain, fromCast)
 	end
 	local key = normName(name)
 	local family = familyOf(name)
-	local seconds = (family and FAMILY_SECONDS[family]) or 30
+	-- how long it really lasts (WoW Forever's own data, ForeverData.lua):
+	-- Lightning Shield 10 min, not a guessed 30 seconds that ran out mid-fight
+	local real = ns.FOREVER_DURATIONS and (ns.FOREVER_DURATIONS[name] or ns.FOREVER_DURATIONS[spellID])
+	local seconds = (family and FAMILY_SECONDS[family]) or real or 30
 	local exp
 	if remain and remain > 0 and remain < 9000 then
 		exp = GetTime() + remain
@@ -2907,6 +2980,7 @@ function ns.API.HasAura(spellID, unit, filter)
 		local guid = targetGuid()
 		if heldHarmfulGuid and guid and heldHarmfulGuid ~= guid then
 			wipe(heldHarmful)
+			wipe(heldStacks)
 			heldHarmfulGuid = guid
 		end
 	end
@@ -2915,15 +2989,18 @@ function ns.API.HasAura(spellID, unit, filter)
 			rememberAura(spellID, nil, remain, false)
 		end
 		if targetHarm then
-			ns.API.NoteTargetDebuff(spellID)
+			ns.API.NoteTargetDebuff(spellID, remain)
 		end
 		return true, remain
 	end
 	if selfBuff and unreadable and heldAura(spellID) then
 		return true, 9999
 	end
-	if targetHarm and unreadable and heldHarmfulAura(spellID) then
-		return true, 9999
+	if targetHarm and unreadable then
+		local up, left = heldHarmfulAura(spellID)
+		if up then
+			return true, left or 9999
+		end
 	end
 	if selfBuff and not unreadable then
 		releaseAura(spellID, nil, familiesSeen)
@@ -3163,9 +3240,59 @@ function ns.API.IsRaidmob()
 	return false
 end
 
-function ns.API.TotemRemain(spellID)
-	if not spellID or not GetTotemInfo then
+-- Totems you dropped, by slot (WoW Forever may hide your totems in combat)
+local castTotems = {}
+local function totemInfo(spellID)
+	local t = ns.FOREVER_TOTEMS
+	if not t or not spellID then
+		return nil
+	end
+	local name = ns.API.SpellName(spellID)
+	return t[spellID] or (type(name) == "string" and t[name]) or nil
+end
+function ns.API.NoteTotemCast(spellID)
+	if spellID == nil or (issecretvalue and issecretvalue(spellID)) then
+		return
+	end
+	local info = totemInfo(spellID)
+	if info then
+		castTotems[info[1]] = { name = ns.API.SpellName(spellID), expires = GetTime() + info[2] }
+	end
+end
+-- seconds left on the totem you dropped in a slot (or this totem's slot)
+function ns.API.CastTotemRemain(slot, spellID)
+	if spellID then
+		local info = totemInfo(spellID)
+		if not info then
+			return 0
+		end
+		slot = info[1]
+	end
+	local t = slot and castTotems[slot]
+	if not t then
 		return 0
+	end
+	if spellID and t.name and ns.API.SpellName(spellID) ~= t.name then
+		return 0
+	end
+	local left = t.expires - GetTime()
+	if left <= 0 then
+		castTotems[slot] = nil
+		return 0
+	end
+	return left
+end
+-- a totem slot the game shows as empty (it died, or you recalled it)
+function ns.API.ClearCastTotem(slot)
+	castTotems[slot] = nil
+end
+
+function ns.API.TotemRemain(spellID)
+	if not spellID then
+		return 0
+	end
+	if not GetTotemInfo then
+		return ns.API.CastTotemRemain(nil, spellID)
 	end
 	local wantName = ns.API.SpellName(ns.API.Resolve(spellID) or spellID) or ns.API.SpellName(spellID)
 	if type(wantName) ~= "string" or wantName == "" then
@@ -3175,6 +3302,9 @@ function ns.API.TotemRemain(spellID)
 	local wantFamily = wantKey:gsub("%s+totem$", ""):gsub("^totem%s+", "")
 	for i = 1, 4 do
 		local ok, haveTotem, totemName, startTime, duration = pcall(GetTotemInfo, i)
+		if ok and not (readable(haveTotem) and readable(totemName) and readable(startTime) and readable(duration)) then
+			return ns.API.CastTotemRemain(nil, spellID)
+		end
 		if ok and haveTotem and type(totemName) == "string" and totemName ~= "" then
 			local key = normName(totemName)
 			local family = key:gsub("%s+totem$", ""):gsub("^totem%s+", "")

@@ -504,17 +504,20 @@ heldTargetAura = function(id)
 	local ok, up, left = pcall(API.HasAura, id, "target", "HARMFUL")
 	if ok and up then
 		left = tonumber(left) or 0
-		return { id = id, count = 1, expires = (left > 0 and left < 9000) and (GetTime() + left) or 0, duration = 0 }
+		local stacks = API.HeldStacks and API.HeldStacks(id)
+		return { id = id, count = stacks or 1, expires = (left > 0 and left < 9000) and (GetTime() + left) or 0, duration = 0 }
 	end
 	-- no aura list at all: the debuff you just cast on this target still counts
 	if API.HeldHarmful then
-		local okH, held = pcall(API.HeldHarmful, id)
+		local okH, held, hleft = pcall(API.HeldHarmful, id)
 		local rid = not (okH and held) and resolve(id)
 		if not (okH and held) and rid and rid ~= id then
-			okH, held = pcall(API.HeldHarmful, rid)
+			okH, held, hleft = pcall(API.HeldHarmful, rid)
 		end
 		if okH and held then
-			return { id = id, count = 1, expires = 0, duration = 0 }
+			hleft = tonumber(hleft)
+			local stacks = API.HeldStacks and API.HeldStacks(id)
+			return { id = id, count = stacks or 1, expires = hleft and (GetTime() + hleft) or 0, duration = 0 }
 		end
 	end
 	return nil
@@ -1381,7 +1384,16 @@ V.dotTickFrequency = function()
 	return 3 / (1 + haste())
 end
 V.totemRemainingTime = function(n)
-	local have, _, start, duration = call(GetTotemInfo, n.slot or 1)
+	local slot = n.slot or 1
+	local ok, have, _, start, duration = false, nil, nil, nil, nil
+	if type(GetTotemInfo) == "function" then
+		ok, have, _, start, duration = pcall(GetTotemInfo, slot)
+	end
+	-- the game won't say (WoW Forever in combat, or no totem API): the totem
+	-- you dropped in that slot, from your casts
+	if not ok or not (readable(have) and readable(start) and readable(duration)) then
+		return num(API.CastTotemRemain and API.CastTotemRemain(slot), 0)
+	end
 	if not have then
 		return 0
 	end
@@ -1429,11 +1441,14 @@ end
 -- ------------------------------------------------------------ Auto (Forever)
 -- WoW Forever bundles the WoWSims Forever rotations (SimData_Forever.lua), each
 -- tagged with its role and the talent points of the build it was made for,
--- plus a starter rotation for levels 1-19. "Auto" (the default) picks the
--- starter below level 20, then the rotation for your playstyle whose talents
--- are closest to yours.
+-- plus a starter rotation for levels 1-9 and levelling rotations for 10-59
+-- (SimData_Levelling.lua). "Auto" (the default) picks the starter below level
+-- 10 (or with no talent points yet), then the levelling rotation for your
+-- playstyle and the tree you put the most points in, then at 60 the end-game
+-- rotation whose talents are closest to yours.
 Sim.AUTO = "auto"
-Sim.STARTER_LEVEL = 20
+Sim.STARTER_LEVEL = 10
+Sim.ENDGAME_LEVEL = 60
 
 local talentCache, talentAt = nil, -999
 -- Points spent in each talent tree, e.g. {0, 11, 40}.
@@ -1499,37 +1514,60 @@ function Sim.AutoPick(list, token)
 			return rot
 		end
 	end
-	local starter, cands = nil, {}
 	local want = wantedRole(token)
-	for _, rot in ipairs(list or {}) do
-		if rot.starter then
-			starter = starter or rot
-		elseif rot.role and not rot.imported and not rot.workshop and rot.role == want then
-			cands[#cands + 1] = rot
-		end
-	end
 	if not want then
 		return nil
 	end
 	local level = num(call(UnitLevel, "player"), 60)
-	-- a Druid in Cat or Bear Form: that form's rotation (below level 20 the
-	-- starter is a caster one, so the built-in cat/bear list instead)
-	local form = token == "DRUID" and Sim.DruidForm and Sim.DruidForm()
-	if form == "cat" or form == "bear" then
-		if level < Sim.STARTER_LEVEL then
-			return nil
+	local endgame = level >= Sim.ENDGAME_LEVEL
+	local mine = Sim.TalentPoints()
+	local spent = (mine[1] or 0) + (mine[2] or 0) + (mine[3] or 0)
+	local starter
+	for _, rot in ipairs(list or {}) do
+		if rot.starter then
+			starter = starter or rot
 		end
-		local want2 = form == "cat" and "damage" or "tank"
+	end
+	-- its required talent (seal twisting needs Unsealed Wrath)
+	local function hasRequired(rot)
+		if not rot.requires then
+			return true
+		end
+		return (API.Known and API.Known(rot.requires)) and true or false
+	end
+	local function pickFrom(stageLevelling)
+		local cands = {}
 		for _, rot in ipairs(list or {}) do
-			if not rot.starter and not rot.imported and not rot.workshop and rot.role == want2
-				and (rot.file or ""):find(form == "cat" and "feralcat" or "feralbear", 1, true) then
-				return rot
+			if not rot.starter and not rot.imported and not rot.workshop and (rot.levelling and true or false) == stageLevelling
+				and rot.role == want and hasRequired(rot) then
+				cands[#cands + 1] = rot
+			end
+		end
+		return cands
+	end
+	-- a Druid in Cat or Bear Form: that form's rotation
+	local form = token == "DRUID" and Sim.DruidForm and Sim.DruidForm()
+	if (form == "cat" or form == "bear") and level >= Sim.STARTER_LEVEL then
+		local want2 = form == "cat" and "damage" or "tank"
+		local key = form == "cat" and "feralcat" or "feralbear"
+		-- this stage's (levelling or end game) first, else the other's
+		for _, lev in ipairs({ not endgame, endgame }) do
+			for _, rot in ipairs(list or {}) do
+				if not rot.starter and not rot.imported and not rot.workshop and rot.role == want2
+					and (rot.levelling and true or false) == lev and (rot.file or ""):find(key, 1, true) then
+					return rot
+				end
 			end
 		end
 		return nil
 	end
-	if starter and level < Sim.STARTER_LEVEL then
+	-- levels 1-9, or no talent points yet: the class's starter
+	if starter and (level < Sim.STARTER_LEVEL or (not endgame and spent == 0)) then
 		return starter
+	end
+	local cands = pickFrom(not endgame)
+	if #cands == 0 then
+		cands = pickFrom(endgame) -- no levelling rotation for this role: the end-game ones
 	end
 	if #cands == 0 then
 		return starter
@@ -1544,10 +1582,13 @@ function Sim.AutoPick(list, token)
 			return rot
 		end
 	end
-	local mine = Sim.TalentPoints()
 	local best, bestScore = cands[1], -1
 	for _, rot in ipairs(cands) do
 		local score = rot.talents and similarity(mine, rot.talents) or 0
+		-- a rotation built around a talent you have beats the plain one
+		if rot.requires then
+			score = score + 0.5
+		end
 		if score > bestScore + 1e-9 then
 			best, bestScore = rot, score
 		end
@@ -2234,6 +2275,10 @@ function Sim.BuildQueue(rot)
 			end
 		end
 	end
+	local okN, errN = pcall(Sim.NukeFallback, token, list, q, seen, rot)
+	if not okN then
+		Sim.NoteError(errN)
+	end
 	local okF, errF = pcall(Sim.CatFinisher, token, q, seen)
 	if not okF then
 		Sim.NoteError(errF)
@@ -2247,6 +2292,65 @@ function Sim.BuildQueue(rot)
 		Sim.NoteError(errG)
 	end
 	return q
+end
+
+-- Casters levelling into a rotation built for later levels (Frostfire before
+-- Frostfire Bolt, level 40): when the rotation's own spells leave nothing to
+-- cast right now and some of them aren't learned yet, cast your basic nuke.
+local BASIC_NUKES = {
+	MAGE = { "Frostbolt", "Fireball" },
+	WARLOCK = { "ShadowBolt" },
+	PRIEST = { "Smite" },
+	SHAMAN = { "LightningBolt" },
+	DRUID = { "Wrath" },
+}
+local CLASS_KEY = { MAGE = "Mage", WARLOCK = "Warlock", PRIEST = "Priest", SHAMAN = "Shaman", DRUID = "Druid" }
+function Sim.NukeFallback(token, list, q, seen, rot)
+	if ns.GAME ~= "forever" or not BASIC_NUKES[token] then
+		return
+	end
+	-- melee and tank rotations (Enhancement, Feral) fill with auto attacks, not
+	-- hard casts: Enhancement's Lightning Bolt is only for 5 Maelstrom stacks
+	if rot and (rot.role == "melee" or rot.role == "tank") then
+		return
+	end
+	-- something real to press already? (Life Tap as the rotation's last resort
+	-- doesn't count: it's what WoWSims taps when its filler isn't learned yet)
+	local W = ns.Spell and ns.Spell.Warlock or {}
+	local tapName = W.LifeTap and API.SpellName(W.LifeTap)
+	for i = 1, #q do
+		if not (q.soon and q.soon[q[i]]) then
+			if not (token == "WARLOCK" and tapName and API.SpellName(q[i]) == tapName) then
+				return
+			end
+			break
+		end
+	end
+	if token == "DRUID" and API.FormState then
+		local P = ns.Spell and ns.Spell.Druid or {}
+		if (P.CatForm and API.FormState(P.CatForm)) or (P.BearForm and API.FormState(P.BearForm)) then
+			return -- a form rotation: no casting
+		end
+	end
+	local missing = false
+	for _, item in ipairs(list or {}) do
+		if item.id and not item.hold and not item.cancel and not resolve(item.id) then
+			missing = true
+			break
+		end
+	end
+	if not missing then
+		return
+	end
+	local book = ns.Spell and ns.Spell[CLASS_KEY[token]] or {}
+	for _, key in ipairs(BASIC_NUKES[token]) do
+		local rid = book[key] and resolve(book[key])
+		if rid and not seen[rid] and not Sim.IsBlocked(book[key], rid) and canCast(rid) and onBar(rid) then
+			table.insert(q, 1, rid)
+			seen[rid] = true
+			return
+		end
+	end
 end
 
 -- Rogue finishers you set a number for: at that many combo points, in place

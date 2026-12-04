@@ -41,8 +41,20 @@ def load_spells(wsf):
         spells[sid] = {
             "id": sid, "name": name.replace('\\"', '"'), "rank": rank, "level": f("SpellLevel"),
             "cooldown": max(f("CooldownMs") or 0, f("CategoryCooldownMs") or 0) / 1000.0,
+            "duration": (f("DurationMs") or 0) / 1000.0,
+            "charges": f("ProcCharges") or 0,
             "passive": bool(a0 & PASSIVE),
         }
+    # what a spell's aura lands on: "self" (Lightning Shield, Battle Shout) or
+    # "enemy" (Faerie Fire, Rend, Thunder Clap), from its first apply-aura effect
+    ENEMY = {6, 15, 16, 28, 53, 77, 87}
+    for m in re.finditer(r"\{ID: \d+, SpellID: (\d+),(?: Index: \d+,)? Type: dbcenums\.(E_\w+)[^\n]*?"
+                         r"Target: \[2\]dbcenums\.ImplicitTarget\{(\d+), (\d+)\}", text):
+        sid, typ, a, b = int(m.group(1)), m.group(2), int(m.group(3)), int(m.group(4))
+        sp = spells.get(sid)
+        if not sp or "aura" in sp or "AURA" not in typ:
+            continue
+        sp["aura"] = "enemy" if (a in ENEMY or b in ENEMY) else "self"
     return spells
 
 
@@ -68,6 +80,9 @@ def load_class(wsf, cls, spells):
             "passive": all(r["passive"] for r in ranks),
             "level": min(levels) if levels else None,
             "cooldown": max(r["cooldown"] for r in ranks),
+            "duration": max(r["duration"] for r in ranks),
+            "charges": max(r["charges"] for r in ranks),
+            "aura": next((r.get("aura") for r in ranks if r.get("aura")), None),
             "ranks": [{"id": r["id"], "rank": r["rank"], "level": r["level"]} for r in ranks],
         }
     return out
@@ -161,6 +176,86 @@ def main():
     for n in sorted(cds):
         lua.append('\t["%s"] = %g,' % (n.replace('"', '\\"'), cds[n]))
     lua.append("}")
+    # how long your own buffs last (Forever hides them in combat: a buff you
+    # cast counts as up for this long, not a guessed 30 seconds)
+    durs = {}
+    for cls in CLASSES:
+        for n, a in data[cls]["abilities"].items():
+            if a["duration"] >= 60 and not a["passive"]:
+                durs[n] = max(durs.get(n, 0), a["duration"])
+    lua.append("")
+    lua.append("-- Buff durations in seconds by spell name (one minute or longer).")
+    lua.append("-- (by name, and by every rank's spell ID for other-language clients)")
+    lua.append("ns.FOREVER_DURATIONS = {")
+    for n in sorted(durs):
+        lua.append('\t["%s"] = %g,' % (n.replace('"', '\\"'), durs[n]))
+    ids = {}
+    for cls in CLASSES:
+        for n, a in data[cls]["abilities"].items():
+            if n in durs:
+                for r in a["ranks"]:
+                    ids[r["id"]] = durs[n]
+    for i in sorted(ids):
+        lua.append("\t[%d] = %g," % (i, ids[i]))
+    lua.append("}")
+    # how long your debuffs last on the target (Forever hides the target's
+    # debuffs in combat: one you cast counts as up for this long)
+    debs = {}
+    for cls in CLASSES:
+        for n, a in data[cls]["abilities"].items():
+            if a.get("aura") == "enemy" and a["duration"] > 0 and not a["passive"]:
+                debs[n] = max(debs.get(n, 0), a["duration"])
+    lua.append("")
+    lua.append("-- Debuff durations in seconds by spell name (yours, on the target).")
+    lua.append("ns.FOREVER_DEBUFFS = {")
+    for n in sorted(debs):
+        lua.append('\t["%s"] = %g,' % (n.replace('"', '\\"'), debs[n]))
+    ids = {}
+    for cls in CLASSES:
+        for n, a in data[cls]["abilities"].items():
+            if n in debs:
+                for r in a["ranks"]:
+                    ids[r["id"]] = debs[n]
+    for i in sorted(ids):
+        lua.append("\t[%d] = %g," % (i, ids[i]))
+    lua.append("}")
+    # totems: which slot (1 fire, 2 earth, 3 water, 4 air) and how long they last
+    slot_of = {}
+    for n in ("Searing", "Magma", "Fire Nova", "Flametongue", "Frost Resistance"):
+        slot_of[n] = 1
+    for n in ("Strength of Earth", "Stoneskin", "Earthbind", "Tremor", "Stoneclaw"):
+        slot_of[n] = 2
+    for n in ("Healing Stream", "Mana Spring", "Mana Tide", "Poison Cleansing", "Disease Cleansing", "Fire Resistance"):
+        slot_of[n] = 3
+    for n in ("Windfury", "Grace of Air", "Grounding", "Nature Resistance", "Windwall", "Tranquil Air", "Sentry"):
+        slot_of[n] = 4
+    lua.append("")
+    lua.append("-- Totems: { slot (1 fire, 2 earth, 3 water, 4 air), seconds }, by name and")
+    lua.append("-- every rank's spell ID. Forever may hide your totems in combat.")
+    lua.append("ns.FOREVER_TOTEMS = {")
+    tids = {}
+    for n, a in sorted(data["shaman"]["abilities"].items()):
+        if not n.endswith(" Totem") or a["duration"] <= 1:
+            continue
+        slot = slot_of.get(n[:-6])
+        if not slot:
+            continue
+        lua.append('\t["%s"] = { %d, %g },' % (n, slot, a["duration"]))
+        for r in a["ranks"]:
+            tids[r["id"]] = (slot, a["duration"])
+    for i in sorted(tids):
+        lua.append("\t[%d] = { %d, %g }," % (i, tids[i][0], tids[i][1]))
+    lua.append("}")
+    lua.append("")
+    lua.append("-- On Forever, re-suggest a debuff when it really runs out (Rend 21 s, not 9)")
+    lua.append("if ns.GAME == \"forever\" and ns.SPELL_HOLD then")
+    lua.append("\tfor id in pairs(ns.SPELL_HOLD) do")
+    lua.append("\t\tlocal real = ns.FOREVER_DEBUFFS[id]")
+    lua.append("\t\tif real then")
+    lua.append("\t\t\tns.SPELL_HOLD[id] = real")
+    lua.append("\t\tend")
+    lua.append("\tend")
+    lua.append("end")
     with open(os.path.join(ROOT, "ForeverData.lua"), "w", encoding="utf-8") as fh:
         fh.write("\n".join(lua) + "\n")
     print("classes:", len(data), "| cooldowns:", len(cds))

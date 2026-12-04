@@ -54,6 +54,32 @@ local function inCombat()
 	return InCombatLockdown and InCombatLockdown()
 end
 
+-- Nameplate choices are the same on every character (they're game settings
+-- that the game itself keeps per character, so each character has to get
+-- them): kept account-wide in RCRotationsDB and copied to this character.
+local SHARED = { "hidePlates", "plateClickThrough", "plateLevel" }
+function Plates.SyncShared()
+	if not ns.db or type(RCRotationsDB) ~= "table" or RCRotationsDB == ns.db then
+		return
+	end
+	for _, key in ipairs(SHARED) do
+		if RCRotationsDB[key] ~= nil then
+			ns.db[key] = RCRotationsDB[key]
+		elseif ns.db[key] ~= nil then
+			-- the character you set it on first: make it everyone's
+			RCRotationsDB[key] = ns.db[key]
+		end
+	end
+end
+function Plates.SaveShared()
+	if not ns.db or type(RCRotationsDB) ~= "table" or RCRotationsDB == ns.db then
+		return
+	end
+	for _, key in ipairs(SHARED) do
+		RCRotationsDB[key] = ns.db[key]
+	end
+end
+
 local function on()
 	return ns.db and ns.db.hidePlates == true
 end
@@ -941,6 +967,7 @@ end
 
 function Plates.Set(value)
 	ns.db.hidePlates = value and true or false
+	Plates.SaveShared()
 	Plates.Apply()
 	if ns.Print then
 		ns.Print(ns.T(value and (inCombat() and "PLATES_ON_LATER" or "PLATES_ON") or (inCombat() and "PLATES_OFF_LATER" or "PLATES_OFF")))
@@ -970,6 +997,9 @@ frame:SetScript("OnEvent", function(_, event, unit)
 			end
 		end
 		return
+	end
+	if event == "PLAYER_ENTERING_WORLD" then
+		Plates.SyncShared()
 	end
 	if event == "PLAYER_ENTERING_WORLD" or pending then
 		Plates.Apply()

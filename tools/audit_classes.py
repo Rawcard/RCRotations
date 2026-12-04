@@ -151,7 +151,7 @@ for _, n in ipairs(PYALL) do normDB[(n:lower():gsub("[^%w]", ""))] = n end
 for key, id in pairs(book) do
 	if type(id) == "number" then
 		local hum = OVERRIDE[key] or key:gsub("(%l)(%u)", "%1 %2"):gsub("of(%u)", "of %1"):gsub("(%l)of ", "%1 of ")
-		NAMEOF[id] = normDB[(hum:lower():gsub("[^%w]", ""))] or hum
+		NAMEOF[id] = (PYFORE and PYFORE[id]) or normDB[(hum:lower():gsub("[^%w]", ""))] or hum
 	end
 end
 
@@ -191,7 +191,8 @@ function UnitLevel(u) if u == "player" then return LEVEL end return LEVEL end
 function GetComboPoints() if SECRET_POWER and COMBAT then return NEWSECRET(CP) end return CP end
 function IsStealthed() return STEALTH end
 local FORMS = { cat = { idx = 1, fid = 1, key = "CatForm" }, bear = { idx = 2, fid = 5, key = "BearForm" },
-	battle = { idx = 1, fid = 17, key = "BattleStance" }, defensive = { idx = 2, fid = 18, key = "DefensiveStance" } }
+	battle = { idx = 1, fid = 17, key = "BattleStance" }, defensive = { idx = 2, fid = 18, key = "DefensiveStance" },
+	shadow = { idx = 1, fid = 28, key = "Shadowform" }, berserker = { idx = 3, fid = 19, key = "BerserkerStance" } }
 local FORM_NOW
 function GetShapeshiftForm() return FORM_NOW and FORM_NOW.idx or 0 end
 function GetShapeshiftFormID() return FORM_NOW and FORM_NOW.fid or nil end
@@ -203,15 +204,20 @@ function UnitPower(u, t)
 	if t == 4 then return SECRET_POWER and COMBAT and NEWSECRET(CP) or CP end
 	if t == 3 then return SECRET_POWER and NEWSECRET(ENERGY or 80) or (ENERGY or 80) end
 	if t == 1 then return 50 end
+	if t == 0 or t == nil then return 2400 end -- mana: 80% of 3000
 	return 80
 end
 local oldHealth = UnitHealth
 function UnitHealth(u) if u == "player" then return PLAYER_HP or 900 end return oldHealth(u) end
-function UnitPowerMax(u, t) if t == 4 then return 5 end return 100 end
+function UnitPowerMax(u, t) if t == 4 then return 5 end if t == 0 or t == nil then return 3000 end return 100 end
 C_Spell.GetSpellCooldown = function(id)
 	local n = nm(id) or id
 	local c = CD[n]
-	if c and c > NOW then return { startTime = NOW - 0.01, duration = c - NOW + 0.01, isEnabled = true, modRate = 1 } end
+	if c and c > NOW then
+		-- the game reports when the cooldown started and its full length
+		local len = (CDLEN and CDLEN[n]) or (c - NOW + 0.01)
+		return { startTime = c - len, duration = len, isEnabled = true, modRate = 1 }
+	end
 	return { startTime = 0, duration = 0, isEnabled = true, modRate = 1 }
 end
 C_Spell.GetSpellPowerCost = function(id)
@@ -406,6 +412,20 @@ function RUN_SCENARIO(role, level, form, hidden, talents, block, secretPower)
 			out.seq[#out.seq + 1] = s1 and ("(" .. s1 .. ")") or "·"
 		end
 	end
+	-- a long buff you cast (Lightning Shield, Battle Shout, Inner Fire) still
+	-- counts as up a minute later, auras hidden or not
+	if any then
+		NOW = NOW + 60
+		pcall(ns.Tick)
+		local id2 = top()
+		local n2 = id2 and nm(id2)
+		local dur = n2 and ns.FOREVER_DURATIONS and ns.FOREVER_DURATIONS[n2]
+		local castIt = false
+		for _, sname in ipairs(out.seq) do if sname == n2 then castIt = true end end
+		if castIt and SELF_OK[n2:lower()] and dur and dur >= 120 then
+			prob(n2 .. " suggested again 60 s after casting it (it lasts " .. dur .. " s)")
+		end
+	end
 	if not any then prob("nothing suggested in combat") end
 	for _, e in ipairs(ns.Sim.errors or {}) do
 		prob("addon error: " .. tostring(e.err or e))
@@ -443,6 +463,17 @@ function ACTIVE_LIST()
 	return rot and rot.name or ("built-in " .. tostring(ns.ActiveSpec and ns.ActiveSpec()))
 end
 """
+
+
+def forever_rank_names():
+    """spell ID -> name, every rank of every class spell, from Forever's game data"""
+    data = json.load(open(os.path.join(ROOT, "tools", "fixtures", "forever_class_data.json"), encoding="utf-8"))
+    out = {}
+    for cls in data.values():
+        for name, a in cls["abilities"].items():
+            for r in a.get("ranks") or []:
+                out[int(r["id"])] = name
+    return out
 
 
 def forever_learn(cls):
@@ -487,6 +518,7 @@ def run_class(cls, cid):
     g.PYALL = L.table_from(names["names"])
     g.PYLEARN = L.table_from(forever_learn(cls))
     g.OVERRIDE = L.table_from(NAME_OVERRIDE)
+    g.PYFORE = L.table_from(forever_rank_names())
     g.AURA_OK = lua_set(L, AURA_SPELLS)
     g.SELF_OK = lua_set(L, SELF_SPELLS)
     g.FINISH = lua_set(L, FINISHERS)

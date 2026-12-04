@@ -246,6 +246,10 @@ local function build()
 	return f
 end
 
+function W.Frame()
+	return frame
+end
+
 function W.CyclePattern()
 	local list = ns.API.TWIST_PATTERNS
 	local _, _, now = ns.API.TwistPattern()
@@ -284,6 +288,20 @@ function W.Refresh()
 		end
 		return
 	end
+	local current = ns.API.CurrentSeal and ns.API.CurrentSeal()
+	-- hidden like the HUD (dead, mounted, eating, in town) when that option is
+	-- on, and (option, on by default) while no seal is up; never while you're
+	-- placing it (preview or unlocked)
+	local placing = W.preview or (ns.db.twistLocked == false)
+	if not placing then
+		local idle = ns.API.ShouldHideIdle and ns.API.ShouldHideIdle()
+		if idle or (ns.db.twistHideNoSeal ~= false and not current) then
+			if frame then
+				frame:Hide()
+			end
+			return
+		end
+	end
 	if not frame then
 		frame = build()
 		placeFromDb()
@@ -294,7 +312,6 @@ function W.Refresh()
 	local cmd, sor, name = ns.API.TwistPattern()
 	frame.pattern:SetText(name)
 	frame.patButton.text:SetText(name)
-	local current = ns.API.CurrentSeal and ns.API.CurrentSeal()
 	if W.preview and not W.Specced() then
 		-- preview before you have Unsealed Wrath: a made-up moment, so you can
 		-- place and look at the tracker (2 Command echoes, then SWAP flashing)

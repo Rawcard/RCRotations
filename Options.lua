@@ -897,6 +897,10 @@ local function ensureOptions()
 	-- unlock / lock just the twist tracker, to move or resize it
 	local twistBtn = makeGoldBtn(winCard, 150, 20, "")
 	twistBtn:SetPoint("TOPRIGHT", winCard, "TOPRIGHT", -12, winCard._y - 2)
+	-- beside it: hide the tracker while no seal is up (on by default)
+	frame.optTwistNoSeal = makeSwitch(winCard, "twistHideNoSeal", ns.T("OPT_TWIST_NOSEAL"))
+	frame.optTwistNoSeal:SetPoint("TOPLEFT", winCard, "TOPLEFT", 12, winCard._y)
+	frame.optTwistNoSeal:SetPoint("TOPRIGHT", winCard, "TOPRIGHT", -168, winCard._y)
 	winCard._y = winCard._y - 26
 	local function twistBtnText()
 		twistBtn:SetText(ns.T(ns.db.twistLocked == false and "OPT_TWIST_LOCK" or "OPT_TWIST_UNLOCK"))
@@ -1782,6 +1786,9 @@ function ns.RefreshOptions()
 		end
 		if frame.optTwist then
 			frame.optTwist:SetChecked(ns.db.showTwist ~= false)
+			if frame.optTwistNoSeal then
+				frame.optTwistNoSeal:SetChecked(ns.db.twistHideNoSeal ~= false)
+			end
 		end
 		if frame.optHideIdle then
 			frame.optHideIdle:SetChecked(ns.db.hideIdle ~= false)

@@ -68,6 +68,7 @@ L.enUS = {
 	OPT_BUFFS = "Missing buff reminders (red)",
 	OPT_YARDS = "Yards: main icon and enemy names",
 	OPT_TWIST = "Seal twist tracker (Paladin)",
+	OPT_TWIST_NOSEAL = "Only with a seal up",
 	OPT_TWIST_UNLOCK = "Unlock twist tracker",
 	OPT_TWIST_LOCK = "Lock twist tracker",
 	OPT_HIDE_PLATES = "Enemy names only (hides nameplate bars, counts enemies for AoE)",

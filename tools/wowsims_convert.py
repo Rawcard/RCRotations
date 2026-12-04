@@ -81,13 +81,14 @@ SUPPORTED = {
     "autoTimeToNext", "autoTimeSinceLast", "spellInRange", "talentIsKnown",
     "autoSwingTime", "targetIsMobType", "maxMana", "talentRank",
     "warlockAssignedCurseIsActive", "warlockAssignedCurseIsActiveOnAllTargets",
-    "druidBleedIsActive", "auraIsActiveOnAnyTarget", "currentManaRegen",
+    "druidBleedIsActive", "auraIsActiveOnAnyTarget", "currentManaRegen", "targetIsBleedImmune",
 }
 
 # Kinds with no live equivalent: replaced by a constant, reported as approximated.
 STAND_IN = {
     "bossSpellTimeToReady": 999,
     "bossSpellIsCasting": False,
+    "spellIsHitCapped": False,
     "bossSpellIsKnown": False,
     "bossSpellCastTimeRemaining": 0,
     "unitDistance": 5,

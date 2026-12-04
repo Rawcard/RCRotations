@@ -504,17 +504,20 @@ heldTargetAura = function(id)
 	local ok, up, left = pcall(API.HasAura, id, "target", "HARMFUL")
 	if ok and up then
 		left = tonumber(left) or 0
-		return { id = id, count = 1, expires = (left > 0 and left < 9000) and (GetTime() + left) or 0, duration = 0 }
+		local stacks = API.HeldStacks and API.HeldStacks(id)
+		return { id = id, count = stacks or 1, expires = (left > 0 and left < 9000) and (GetTime() + left) or 0, duration = 0 }
 	end
 	-- no aura list at all: the debuff you just cast on this target still counts
 	if API.HeldHarmful then
-		local okH, held = pcall(API.HeldHarmful, id)
+		local okH, held, hleft = pcall(API.HeldHarmful, id)
 		local rid = not (okH and held) and resolve(id)
 		if not (okH and held) and rid and rid ~= id then
-			okH, held = pcall(API.HeldHarmful, rid)
+			okH, held, hleft = pcall(API.HeldHarmful, rid)
 		end
 		if okH and held then
-			return { id = id, count = 1, expires = 0, duration = 0 }
+			hleft = tonumber(hleft)
+			local stacks = API.HeldStacks and API.HeldStacks(id)
+			return { id = id, count = stacks or 1, expires = hleft and (GetTime() + hleft) or 0, duration = 0 }
 		end
 	end
 	return nil
@@ -1381,7 +1384,16 @@ V.dotTickFrequency = function()
 	return 3 / (1 + haste())
 end
 V.totemRemainingTime = function(n)
-	local have, _, start, duration = call(GetTotemInfo, n.slot or 1)
+	local slot = n.slot or 1
+	local ok, have, _, start, duration = false, nil, nil, nil, nil
+	if type(GetTotemInfo) == "function" then
+		ok, have, _, start, duration = pcall(GetTotemInfo, slot)
+	end
+	-- the game won't say (WoW Forever in combat, or no totem API): the totem
+	-- you dropped in that slot, from your casts
+	if not ok or not (readable(have) and readable(start) and readable(duration)) then
+		return num(API.CastTotemRemain and API.CastTotemRemain(slot), 0)
+	end
 	if not have then
 		return 0
 	end
@@ -2234,6 +2246,10 @@ function Sim.BuildQueue(rot)
 			end
 		end
 	end
+	local okN, errN = pcall(Sim.NukeFallback, token, list, q, seen)
+	if not okN then
+		Sim.NoteError(errN)
+	end
 	local okF, errF = pcall(Sim.CatFinisher, token, q, seen)
 	if not okF then
 		Sim.NoteError(errF)
@@ -2247,6 +2263,60 @@ function Sim.BuildQueue(rot)
 		Sim.NoteError(errG)
 	end
 	return q
+end
+
+-- Casters levelling into a rotation built for later levels (Frostfire before
+-- Frostfire Bolt, level 40): when the rotation's own spells leave nothing to
+-- cast right now and some of them aren't learned yet, cast your basic nuke.
+local BASIC_NUKES = {
+	MAGE = { "Frostbolt", "Fireball" },
+	WARLOCK = { "ShadowBolt" },
+	PRIEST = { "Smite" },
+	SHAMAN = { "LightningBolt" },
+	DRUID = { "Wrath" },
+}
+local CLASS_KEY = { MAGE = "Mage", WARLOCK = "Warlock", PRIEST = "Priest", SHAMAN = "Shaman", DRUID = "Druid" }
+function Sim.NukeFallback(token, list, q, seen)
+	if ns.GAME ~= "forever" or not BASIC_NUKES[token] then
+		return
+	end
+	-- something real to press already? (Life Tap as the rotation's last resort
+	-- doesn't count: it's what WoWSims taps when its filler isn't learned yet)
+	local W = ns.Spell and ns.Spell.Warlock or {}
+	local tapName = W.LifeTap and API.SpellName(W.LifeTap)
+	for i = 1, #q do
+		if not (q.soon and q.soon[q[i]]) then
+			if not (token == "WARLOCK" and tapName and API.SpellName(q[i]) == tapName) then
+				return
+			end
+			break
+		end
+	end
+	if token == "DRUID" and API.FormState then
+		local P = ns.Spell and ns.Spell.Druid or {}
+		if (P.CatForm and API.FormState(P.CatForm)) or (P.BearForm and API.FormState(P.BearForm)) then
+			return -- a form rotation: no casting
+		end
+	end
+	local missing = false
+	for _, item in ipairs(list or {}) do
+		if item.id and not item.hold and not item.cancel and not resolve(item.id) then
+			missing = true
+			break
+		end
+	end
+	if not missing then
+		return
+	end
+	local book = ns.Spell and ns.Spell[CLASS_KEY[token]] or {}
+	for _, key in ipairs(BASIC_NUKES[token]) do
+		local rid = book[key] and resolve(book[key])
+		if rid and not seen[rid] and not Sim.IsBlocked(book[key], rid) and canCast(rid) and onBar(rid) then
+			table.insert(q, 1, rid)
+			seen[rid] = true
+			return
+		end
+	end
 end
 
 -- Rogue finishers you set a number for: at that many combo points, in place

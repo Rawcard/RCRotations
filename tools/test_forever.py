@@ -1460,8 +1460,41 @@ def combo_ui_check():
     return ok_all
 
 
+PLATES_ALT = NEW_TOON.replace(
+    'RCRotationsDB = { simPick = { ["WARRIOR:0"] = "picked.json" }, role = "tank", scale = 1.3 }',
+    'RCRotationsDB = { hidePlates = true, plateClickThrough = true }\nRCRotationsCharDB = { charReady = 1, hidePlates = false }'
+).replace("RCRotationsCharDB = nil\n", "") + """
+for _, f in ipairs(ALLFRAMES) do
+	local fn = f.scripts.OnEvent
+	if fn and (not f.events or f.events.PLAYER_ENTERING_WORLD) then pcall(fn, f, "PLAYER_ENTERING_WORLD", true, false) end
+end
+PA_ON = ns.db.hidePlates
+PA_DIST = CVARS.nameplateMaxDistance
+PA_SHOW = CVARS.nameplateShowEnemies
+"""
+
+
+def plates_alt_check():
+    """Name-only plates turned on on one character are on for every character
+    (the game keeps nameplate settings per character)."""
+    L = lupa_mod.LuaRuntime(unpack_returned_tuples=True)
+    g = L.globals()
+    g.ADDON_DIR = ROOT
+    g.TOC_FILE = "RCRotations_Camelot.toc"
+    g.BUILD_TOC = 16001
+    g.CLASS_FILE = "MAGE"
+    g.CLASS_ID = 8
+    g.NO_SECRETS_WANTED = False
+    L.execute(open(os.path.join(ROOT, "tools", "forever_env.lua"), encoding="utf-8").read() + "\n" + PLATES_ALT)
+    ok = g.PA_ON is True and g.PA_DIST == "60" and g.PA_SHOW == "1"
+    print("%s nameplates on an alt: option %s, distance %s, enemy plates %s" % (
+        "OK  " if ok else "FAIL", g.PA_ON, g.PA_DIST, g.PA_SHOW))
+    return ok
+
+
 def main():
     failed = 0 if new_toon_check() else 1
+    failed += 0 if plates_alt_check() else 1
     failed += 0 if combo_ui_check() else 1
     allmissing = set()
     for cls, cid in CLASSES:

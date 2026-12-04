@@ -151,7 +151,7 @@ for _, n in ipairs(PYALL) do normDB[(n:lower():gsub("[^%w]", ""))] = n end
 for key, id in pairs(book) do
 	if type(id) == "number" then
 		local hum = OVERRIDE[key] or key:gsub("(%l)(%u)", "%1 %2"):gsub("of(%u)", "of %1"):gsub("(%l)of ", "%1 of ")
-		NAMEOF[id] = normDB[(hum:lower():gsub("[^%w]", ""))] or hum
+		NAMEOF[id] = (PYFORE and PYFORE[id]) or normDB[(hum:lower():gsub("[^%w]", ""))] or hum
 	end
 end
 
@@ -191,7 +191,8 @@ function UnitLevel(u) if u == "player" then return LEVEL end return LEVEL end
 function GetComboPoints() if SECRET_POWER and COMBAT then return NEWSECRET(CP) end return CP end
 function IsStealthed() return STEALTH end
 local FORMS = { cat = { idx = 1, fid = 1, key = "CatForm" }, bear = { idx = 2, fid = 5, key = "BearForm" },
-	battle = { idx = 1, fid = 17, key = "BattleStance" }, defensive = { idx = 2, fid = 18, key = "DefensiveStance" } }
+	battle = { idx = 1, fid = 17, key = "BattleStance" }, defensive = { idx = 2, fid = 18, key = "DefensiveStance" },
+	shadow = { idx = 1, fid = 28, key = "Shadowform" }, berserker = { idx = 3, fid = 19, key = "BerserkerStance" } }
 local FORM_NOW
 function GetShapeshiftForm() return FORM_NOW and FORM_NOW.idx or 0 end
 function GetShapeshiftFormID() return FORM_NOW and FORM_NOW.fid or nil end
@@ -211,7 +212,11 @@ function UnitPowerMax(u, t) if t == 4 then return 5 end return 100 end
 C_Spell.GetSpellCooldown = function(id)
 	local n = nm(id) or id
 	local c = CD[n]
-	if c and c > NOW then return { startTime = NOW - 0.01, duration = c - NOW + 0.01, isEnabled = true, modRate = 1 } end
+	if c and c > NOW then
+		-- the game reports when the cooldown started and its full length
+		local len = (CDLEN and CDLEN[n]) or (c - NOW + 0.01)
+		return { startTime = c - len, duration = len, isEnabled = true, modRate = 1 }
+	end
 	return { startTime = 0, duration = 0, isEnabled = true, modRate = 1 }
 end
 C_Spell.GetSpellPowerCost = function(id)
@@ -459,6 +464,17 @@ end
 """
 
 
+def forever_rank_names():
+    """spell ID -> name, every rank of every class spell, from Forever's game data"""
+    data = json.load(open(os.path.join(ROOT, "tools", "fixtures", "forever_class_data.json"), encoding="utf-8"))
+    out = {}
+    for cls in data.values():
+        for name, a in cls["abilities"].items():
+            for r in a.get("ranks") or []:
+                out[int(r["id"])] = name
+    return out
+
+
 def forever_learn(cls):
     """Level each ability is learned on WoW Forever (tools/fixtures/forever_class_data.json,
     from Forever's game files); talents at the earliest level their row allows. The
@@ -501,6 +517,7 @@ def run_class(cls, cid):
     g.PYALL = L.table_from(names["names"])
     g.PYLEARN = L.table_from(forever_learn(cls))
     g.OVERRIDE = L.table_from(NAME_OVERRIDE)
+    g.PYFORE = L.table_from(forever_rank_names())
     g.AURA_OK = lua_set(L, AURA_SPELLS)
     g.SELF_OK = lua_set(L, SELF_SPELLS)
     g.FINISH = lua_set(L, FINISHERS)

@@ -398,7 +398,7 @@ C_UnitAuras = {
 				n = n + 1
 				if n == i then
 					local function SA(v) if AURAS_SECRET and not NO_SECRETS then return secret(v) end return S(v) end
-					return { spellId = SA(a.spellId), name = SA(a.name), applications = SA(0), expirationTime = SA(0), duration = SA(0), sourceUnit = SA("player"), isHarmful = a.harmful }
+					return { spellId = SA(a.spellId), name = SA(a.name), applications = SA(a.count or 0), expirationTime = SA(a.expires or 0), duration = SA(a.dur or 0), sourceUnit = SA("player"), isHarmful = a.harmful, auraInstanceID = a.iid }
 				end
 			end
 		end

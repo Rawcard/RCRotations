@@ -1019,11 +1019,14 @@ frame:SetScript("OnEvent", function(_, event, unit, castGUID, spellID)
 			if ns.API and ns.API.NoteSpellCast then
 				ns.API.NoteSpellCast(id or spellID)
 			end
+			if ns.API and ns.API.NoteTotemCast then
+				ns.API.NoteTotemCast(id)
+			end
 			if ns.NoteRotationCast then
 				ns.NoteRotationCast(id or spellID)
 			end
 			if ns.API and ns.API.NoteTargetDebuff and ns.API.IsHarmful and id and ns.API.IsHarmful(id) then
-				ns.API.NoteTargetDebuff(id)
+				ns.API.NoteTargetDebuff(id, nil, true)
 			end
 			if ns.NoteWeaponCast then
 				ns.NoteWeaponCast(id or spellID, castName)
@@ -1257,12 +1260,18 @@ SlashCmdList.RCROT = function(msg)
 		end
 	elseif msg == "platelevel" or msg == "level" then
 		ns.db.plateLevel = (ns.db.plateLevel == false)
+		if ns.Plates and ns.Plates.SaveShared then
+			ns.Plates.SaveShared()
+		end
 		ns.Print("mob level on nameplates " .. (ns.db.plateLevel and "on" or "off"))
 		if ns.Plates and ns.Plates.Apply then
 			pcall(ns.Plates.Apply)
 		end
 	elseif msg == "plateclick" then
 		ns.db.plateClickThrough = not (ns.db.plateClickThrough == true)
+		if ns.Plates and ns.Plates.SaveShared then
+			ns.Plates.SaveShared()
+		end
 		ns.Print("click the enemy's name to target: " .. (ns.db.plateClickThrough and "off (click the mob itself)" or "on"))
 		if ns.Plates and ns.Plates.ApplyClickThrough then
 			pcall(ns.Plates.ApplyClickThrough)

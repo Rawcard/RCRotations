@@ -556,6 +556,13 @@ step("options pages scroll", function()
 end)
 step("refresh menu", ns.RefreshOptions or function() end)
 step("what's new", ns.ShowWhatsNew)
+step("what's new: Discord feedback button", function()
+	local n = ns.ShowWhatsNew()
+	assert(n.discordBtn, "Discord button on the What's new window")
+	n.discordBtn.scripts.OnClick(n.discordBtn)
+	local c = RCRotationsCopyLink
+	assert(c and c.url == "https://discord.gg/NZSgKG4ytX", "Discord button shows the RCRotations Discord link (" .. tostring(c and c.url) .. ")")
+end)
 step("copy link", ns.ShowCopyLink)
 step("close menu", ns.ToggleOptions)
 -- buff reminders (Forever list): checked out of combat, held through combat

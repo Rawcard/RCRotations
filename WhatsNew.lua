@@ -20,6 +20,9 @@ local PANEL = {
 }
 local GOLD = { 1, 0.82, 0.2 }
 
+-- RCRotations Discord: feedback, bug reports, rotation testing
+ns.DISCORD_URL = "https://discord.gg/NZSgKG4ytX"
+
 local function currentVersion()
 	local log = ns.CHANGELOG
 	return type(log) == "table" and log[1] and log[1].version or "?"
@@ -239,6 +242,13 @@ local function build()
 	close:SetScript("OnClick", function()
 		news:Hide()
 	end)
+	-- feedback: the RCRotations Discord (shown in the copy-the-link box)
+	local discord = goldButton(news, 150, 26, ns.T("NEWS_FEEDBACK"))
+	discord:SetPoint("RIGHT", close, "LEFT", -8, 0)
+	discord:SetScript("OnClick", function()
+		ns.ShowCopyLink(ns.DISCORD_URL, ns.T("NEWS_FEEDBACK_TITLE"))
+	end)
+	news.discordBtn = discord
 end
 
 function ns.ShowWhatsNew()

@@ -395,6 +395,7 @@ function RUN_SCENARIO(role, level, form, hidden, talents, block, secretPower)
 			if CLASS_FILE == "DRUID" then
 				if n == "cat form" then FORM_NOW = FORMS.cat elseif n == "bear form" or n == "dire bear form" then FORM_NOW = FORMS.bear end
 			end
+			if n == "shadowform" then FORM_NOW = FORMS.shadow end
 			if CDS[n] and CDS[n] > 1.5 then CD[nm(id)] = NOW + CDS[n] end
 			if nm(id) == nm(RACIAL_ID or 0) then
 				CD[nm(id)] = NOW + 180

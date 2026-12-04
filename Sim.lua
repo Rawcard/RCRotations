@@ -1306,6 +1306,10 @@ end
 V.maxMana = function()
 	return num(call(UnitPowerMax, "player", 0), 0)
 end
+-- Bleeds don't land on mechanical and elemental mobs
+V.targetIsBleedImmune = function()
+	return API.CreatureMatch and API.CreatureMatch(true) and true or false
+end
 V.targetIsMobType = function(n)
 	if not n.mob or n.mob == "" or not API.CreatureMatch then
 		return false

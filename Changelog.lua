@@ -2,6 +2,12 @@
 local addonName, ns = ...
 ns.CHANGELOG = {
 	{
+		version = "1.5.34",
+		items = {
+			"Seal twist tracker: hides while no seal is up (new option \"Only with a seal up\", on by default, next to the tracker's Unlock button), and with the rest of the HUD when \"Hide HUD when dead, mounted, eating, or in town\" is on. Before, it stayed on screen after combat. It still shows while you're placing it (Unlock or /rcr twist preview).",
+		},
+	},
+	{
 		version = "1.5.33",
 		items = {
 			"Latest WoWSims Forever rotations. WoWSims moved the Balance, Shadow and Elemental rotations to a new place; RCRotations now reads them there (same names, so your choices stay). Their new Feral Cat and Feral Bear rotations skip Rip and Rake on mechanical and elemental mobs, which bleeds don't hurt.",
@@ -23,12 +29,6 @@ ns.CHANGELOG = {
 			"Warriors were told to press Battle Stance while already in it. Fixed.",
 			"Gnome Eureka! has its 2 minute cooldown, so it isn't suggested every GCD any more.",
 			"Levelling into a rotation made for later levels: when its main spells aren't learned yet, casters get their basic nuke (Frostbolt/Fireball, Shadow Bolt, Smite, Lightning Bolt, Wrath) instead of a blank icon or endless Life Tap. Mage Frostfire before level 40 and Warlock Affliction/Destruction before their level 40 talents showed this.",
-		},
-	},
-	{
-		version = "1.5.31",
-		items = {
-			"Combo point finishers in Options > Rotation (Rogues and Druids only): pick a finisher from the dropdown (Rip, Ferocious Bite; Eviscerate, Slice and Dice, Rupture, Kidney Shot, Expose Armor) and slide how many combo points it's suggested at. Below that number it isn't suggested and you keep building; at it, it takes the place of Claw or Sinister Strike. Slide to 0 for Auto (a cat's 3 while levelling / 5 at 60, a Rogue's as the rotation says). Saved per character.",
 		},
 	},
 }

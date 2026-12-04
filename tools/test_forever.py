@@ -1097,6 +1097,34 @@ do
 	ns.db.combatMode, ns.db.autoEnemies = nil, nil
 	report.aoe = "ok"
 end
+-- Seal twist tracker: hidden with no seal up, and with the HUD when idle
+if CLASS_FILE == "PALADIN" then
+	local P = ns.Spell.Paladin
+	KNOWN[1310735] = true -- Unsealed Wrath
+	if ns.API.InvalidateSpells then pcall(ns.API.InvalidateSpells, true) end
+	ns.db.showTwist, ns.db.twistLocked, ns.Twist.preview = true, nil, nil
+	NOW = NOW + 2000
+	ns.Twist.Refresh()
+	local tf = ns.Twist.Frame()
+	assert(not (tf and tf.shown), "twist tracker: hidden while no seal is up")
+	ns.db.twistHideNoSeal = false
+	ns.Twist.Refresh()
+	assert(ns.Twist.Frame() and ns.Twist.Frame().shown, "twist tracker: 'only with a seal up' off shows it with no seal")
+	ns.db.twistHideNoSeal = nil
+	ns.API.NoteSpellCast(P.SealCommand)
+	ns.Twist.Refresh()
+	assert(ns.Twist.Frame().shown, "twist tracker: shown with a seal up")
+	local wasMounted, wasIdle = IsMounted, ns.db.hideIdle
+	ns.db.hideIdle = true
+	IsMounted = function() return true end
+	ns.Twist.Refresh()
+	assert(not ns.Twist.Frame().shown, "twist tracker: hidden with the HUD while mounted")
+	IsMounted, ns.db.hideIdle = wasMounted, wasIdle
+	KNOWN[1310735] = nil
+	if ns.API.InvalidateSpells then pcall(ns.API.InvalidateSpells, true) end
+	NOW = NOW + 2000
+end
+
 -- Paladin playstyles from WoW Forever: Seal Twist and Shockadin
 if CLASS_FILE == "PALADIN" then
 	local P = ns.Spell.Paladin

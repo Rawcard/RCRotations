@@ -2275,7 +2275,7 @@ function Sim.BuildQueue(rot)
 			end
 		end
 	end
-	local okN, errN = pcall(Sim.NukeFallback, token, list, q, seen)
+	local okN, errN = pcall(Sim.NukeFallback, token, list, q, seen, rot)
 	if not okN then
 		Sim.NoteError(errN)
 	end
@@ -2305,8 +2305,13 @@ local BASIC_NUKES = {
 	DRUID = { "Wrath" },
 }
 local CLASS_KEY = { MAGE = "Mage", WARLOCK = "Warlock", PRIEST = "Priest", SHAMAN = "Shaman", DRUID = "Druid" }
-function Sim.NukeFallback(token, list, q, seen)
+function Sim.NukeFallback(token, list, q, seen, rot)
 	if ns.GAME ~= "forever" or not BASIC_NUKES[token] then
+		return
+	end
+	-- melee and tank rotations (Enhancement, Feral) fill with auto attacks, not
+	-- hard casts: Enhancement's Lightning Bolt is only for 5 Maelstrom stacks
+	if rot and (rot.role == "melee" or rot.role == "tank") then
 		return
 	end
 	-- something real to press already? (Life Tap as the rotation's last resort

@@ -10,6 +10,9 @@
   long raid fights (Sunder Armor x5, Expose Armor, Recklessness, Bane of Doom, Mana Tide,
   Faerie Fire in cat...), so mobs die faster. Warlocks Life Tap when low on mana, not at
   level-60 mana numbers.
+- Enhancement Shamans aren't told to hard-cast Lightning Bolt between melee abilities any more.
+  It's only suggested at 5 Maelstrom Weapon stacks (instant), as in the WoWSims rotation; the
+  gaps are your weapon swings.
 - Level 60: a window congratulates you and lists the end-game (WoWSims) rotations to pick
   from. Auto moves to the end-game rotation for your talents on its own too.
 - /rcr apl now groups the rotations: Levelling (levels 1-59), End game (level 60), and your own.

@@ -1,4 +1,13 @@
-1.5.32
+1.5.33
+
+# 1.5.33
+
+- Latest WoWSims Forever rotations. WoWSims moved the Balance, Shadow and Elemental rotations
+  to a new place; RCRotations now reads them there (same names, so your choices stay). Their
+  new Feral Cat and Feral Bear rotations skip Rip and Rake on mechanical and elemental mobs,
+  which bleeds don't hurt.
+- WoWSims dropped its Smite rotation: Smite (levelling) now has its own list (Holy Fire, Shadow
+  Word: Pain, Penance, Mind Blast, Smite).
 
 # 1.5.32
 

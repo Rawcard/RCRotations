@@ -759,6 +759,8 @@ do
 		end
 	end
 	assert(levChecked > 0 or CLASS_FILE == "ROGUE", "levelling rotations for " .. CLASS_FILE)
+	local missingLev = ns.SimData.levellingMissing or {}
+	assert(#missingLev == 0, "levelling rotations whose WoWSims rotation is gone: " .. table.concat(missingLev, ", "))
 	-- level 10 with a talent point: no longer the starter
 	level, pts = 10, { 1, 0, 0 }
 	ns.db.role = roles[1]

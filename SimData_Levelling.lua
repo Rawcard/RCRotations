@@ -15,6 +15,7 @@
 --   drop      spell IDs to take out of it (every line that casts them)
 --   first     lines put before it, last: lines put after it
 --   list      a list written here instead of "from"
+--   fallback  a list written here, used if WoWSims drops the "from" rotation
 --   talents   which tree it's for (points per tree; only the shape matters)
 --   requires  a talent you must have (Paladin Unsealed Wrath: seal twisting)
 --   style     Paladin playstyle (twist, shockadin), as in Options
@@ -115,7 +116,15 @@ local LEVELLING = {
 			first = { { c = all(nobuff(17), health("<", 0.8)), id = 17 } } }, -- Power Word: Shield when hit
 		{ name = "Smite (levelling)", file = "forever/levelling/priest/smite", role = "damage", talents = { 1, 1, 0 },
 			from = "forever/priest/dps/builds/smite_testing",
-			first = { { c = all(nobuff(17), health("<", 0.8)), id = 17 } } },
+			first = { { c = all(nobuff(17), health("<", 0.8)), id = 17 } },
+			-- WoWSims dropped its Smite rotation (December 2026): this one, written here
+			fallback = {
+				{ c = nodot(14914), id = 14914 }, -- Holy Fire
+				{ c = nodot(589), id = 589 }, -- Shadow Word: Pain
+				{ id = 1316995 }, -- Penance
+				{ id = 8092 }, -- Mind Blast
+				{ id = 585 }, -- Smite
+			} },
 	},
 	ROGUE = {
 		{ name = "Rogue (levelling)", file = "forever/levelling/rogue/rogue", role = "damage",
@@ -181,17 +190,25 @@ local function build(list, def)
 		end
 	else
 		local base = findRotation(list, def.from)
-		if not base then
-			return nil
-		end
-		local drop = {}
-		for _, id in ipairs(def.drop or {}) do
-			drop[id] = true
-		end
-		for _, it in ipairs(base.list or {}) do
-			if not (it.id and drop[it.id]) then
+		if base then
+			local drop = {}
+			for _, id in ipairs(def.drop or {}) do
+				drop[id] = true
+			end
+			for _, it in ipairs(base.list or {}) do
+				if not (it.id and drop[it.id]) then
+					items[#items + 1] = copy(it)
+				end
+			end
+		elseif def.fallback then
+			for _, it in ipairs(def.fallback) do
 				items[#items + 1] = copy(it)
 			end
+		else
+			-- WoWSims renamed or dropped it: the tests list these
+			ns.SimData.levellingMissing = ns.SimData.levellingMissing or {}
+			table.insert(ns.SimData.levellingMissing, def.name .. " (from " .. tostring(def.from) .. ")")
+			return nil
 		end
 	end
 	for _, it in ipairs(def.last or {}) do

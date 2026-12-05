@@ -614,6 +614,7 @@ function ns.Tick()
 	end
 	local idle = ns.API.ShouldHideIdle and ns.API.ShouldHideIdle()
 	local queue = (ns.db.showRotation ~= false and not idle) and ns.BuildQueue() or {}
+	ns.lastQueue = queue -- the seal twist tracker reads what the rotation shows
 	local defense = (ns.db.showDefense ~= false and not idle) and ns.BuildDefense() or nil
 	local interrupt = (ns.db.showInterrupt ~= false and not idle) and ns.BuildInterrupt() or nil
 	local purge = (ns.db.showPurge ~= false and not idle) and ns.BuildPurge() or nil
@@ -727,6 +728,7 @@ pcall(frame.RegisterEvent, frame, "WEAPON_ENCHANT_CHANGED")
 pcall(frame.RegisterEvent, frame, "UNIT_AURA")
 pcall(frame.RegisterEvent, frame, "UNIT_INVENTORY_CHANGED")
 pcall(frame.RegisterEvent, frame, "UNIT_SPELLCAST_START")
+pcall(frame.RegisterEvent, frame, "UNIT_SPELLCAST_SENT")
 pcall(frame.RegisterEvent, frame, "LEARNED_SPELL_IN_TAB")
 pcall(frame.RegisterEvent, frame, "LEARNED_SPELL_IN_SKILL_LINE")
 -- Do NOT register SPELLS_CHANGED: Forever fires it in storms on quest
@@ -885,6 +887,59 @@ local function liveAuraUnit(unit)
 		or unit == "mouseover"
 end
 
+-- who each cast went to (UNIT_SPELLCAST_SENT names the target): a blessing or
+-- Fortitude cast on a groupmate isn't on you, so it mustn't clear your own
+-- buff reminder or count as your buff
+local sentTo, sentCount = {}, 0
+local function castOnSomeoneElse(guid)
+	local who = guid and sentTo[guid]
+	sentTo[guid or ""] = nil
+	if type(who) ~= "string" or who == "" or (issecretvalue and issecretvalue(who)) then
+		return false
+	end
+	local okN, me = pcall(UnitName, "player")
+	if not okN or type(me) ~= "string" or (issecretvalue and issecretvalue(me)) then
+		return false
+	end
+	-- "Name-Realm" for players from another realm
+	who = who:match("^([^%-]+)") or who
+	if who == me then
+		return false
+	end
+	-- only a friendly player counts (a groupmate, or the friendly player you
+	-- have targeted): a self buff cast with a mob targeted names the mob
+	local function named(unit)
+		local okE, exists = pcall(UnitExists, unit)
+		if not okE or not exists or (issecretvalue and issecretvalue(exists)) then
+			return false
+		end
+		local okU, n = pcall(UnitName, unit)
+		if not okU or type(n) ~= "string" or (issecretvalue and issecretvalue(n)) then
+			return false
+		end
+		return n == who
+	end
+	for i = 1, 4 do
+		if named("party" .. i) then
+			return true
+		end
+	end
+	local okR, inRaid = pcall(IsInRaid)
+	if okR and inRaid == true then
+		for i = 1, 40 do
+			if named("raid" .. i) then
+				return true
+			end
+		end
+	end
+	local okP, isPlayer = pcall(UnitIsPlayer, "target")
+	local okF, friend = pcall(UnitIsFriend, "player", "target")
+	if okP and okF and isPlayer == true and friend == true and named("target") then
+		return true
+	end
+	return false
+end
+
 frame:SetScript("OnEvent", function(_, event, unit, castGUID, spellID)
 	if event == "PLAYER_LOGOUT" then
 		stopTicker()
@@ -953,6 +1008,9 @@ frame:SetScript("OnEvent", function(_, event, unit, castGUID, spellID)
 		end
 		forceTick()
 	elseif event == "PLAYER_DEAD" or event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST" or event == "PLAYER_UPDATE_RESTING" or event == "PLAYER_MOUNT_DISPLAY_CHANGED" then
+		if event == "PLAYER_DEAD" and ns.Buffs and ns.Buffs.NoteDeath then
+			pcall(ns.Buffs.NoteDeath) -- dying drops your buffs
+		end
 		forceTick()
 	elseif event == "PLAYER_TARGET_CHANGED" then
 		ns.API.castTarget = false
@@ -983,6 +1041,17 @@ frame:SetScript("OnEvent", function(_, event, unit, castGUID, spellID)
 			end
 			requestTick()
 		end
+	elseif event == "UNIT_SPELLCAST_SENT" then
+		-- (unit, target name, cast GUID, spell ID)
+		local target, guid = castGUID, spellID
+		if unit == "player" and type(guid) == "string" and not (issecretvalue and issecretvalue(guid)) then
+			sentCount = sentCount + 1
+			if sentCount > 50 then -- casts that never went off
+				wipe(sentTo)
+				sentCount = 0
+			end
+			sentTo[guid] = target
+		end
 	elseif event == "UNIT_SPELLCAST_START" then
 		if unit == "player" and UnitCastingInfo then
 			local ok, name = pcall(UnitCastingInfo, "player")
@@ -1007,13 +1076,14 @@ frame:SetScript("OnEvent", function(_, event, unit, castGUID, spellID)
 					id = fromGuid
 				end
 			end
-			if ns.API and ns.API.NoteSelfBuff then
+			local onOther = type(castGUID) == "string" and not (issecretvalue and issecretvalue(castGUID)) and castOnSomeoneElse(castGUID)
+			if ns.API and ns.API.NoteSelfBuff and not onOther then
 				ns.API.NoteSelfBuff(id)
 			end
 			if ns.Sim and ns.Sim.NoteEnergyCast then
 				pcall(ns.Sim.NoteEnergyCast, id)
 			end
-			if ns.Buffs and ns.Buffs.NoteCast and id and not (issecretvalue and issecretvalue(id)) then
+			if ns.Buffs and ns.Buffs.NoteCast and id and not onOther and not (issecretvalue and issecretvalue(id)) then
 				ns.Buffs.NoteCast(id)
 			end
 			if ns.API and ns.API.NoteSpellCast then
@@ -1282,6 +1352,15 @@ SlashCmdList.RCROT = function(msg)
 	elseif msg == "plates" or msg == "nameplates" then
 		if ns.Plates then
 			ns.Plates.Set(ns.db.hidePlates ~= true)
+		end
+	elseif msg == "buffs why" or msg == "buff why" then
+		local ok, lines = pcall(ns.Buffs.Explain)
+		if not ok then
+			ns.Print("buffs why: " .. tostring(lines))
+		else
+			for _, l in ipairs(lines) do
+				ns.Print(l)
+			end
 		end
 	elseif msg == "buffs" then
 		ns.db.showBuffs = (ns.db.showBuffs == false)

@@ -182,9 +182,63 @@ local SUMMONS = { [FL.SummonImp or 0] = true, [FL.SummonVoidwalker or 0] = true,
 -- started stay up (held) until combat ends; one goes away when you cast it.
 local held, heldWho, heldIds = {}, {}, {}
 
+-- Your own buff casts, for places where the game hides your buffs even out of
+-- combat (battlegrounds such as Alterac Valley): reminder entry -> { at, id, dur }
+local ownCasts = {}
+local ownList -- the list ownCasts indexes into
+
+local function sameSpell(a, b)
+	if a == b then
+		return true
+	end
+	local na = ns.API and ns.API.SpellName and ns.API.SpellName(a)
+	local nb = ns.API and ns.API.SpellName and ns.API.SpellName(b)
+	return type(na) == "string" and na ~= "" and na == nb
+end
+
+local function entrySpells(entry)
+	local out = { entry.spell }
+	for _, id in ipairs(entry.alt or {}) do out[#out + 1] = id end
+	for _, id in ipairs(entry.any or {}) do out[#out + 1] = id end
+	for _, c in ipairs(entry.choose or {}) do out[#out + 1] = type(c) == "table" and c.spell or c end
+	return out
+end
+
+local function noteOwnCast(spellID)
+	local token = ns.ClassToken and ns.ClassToken()
+	local list = ns.GAME == "forever" and FOREVER and FOREVER[token]
+	if not list then
+		return
+	end
+	ownList = list
+	for i, entry in ipairs(list) do
+		local kind = entry.kind or "aura"
+		if kind == "aura" or kind == "anyof" or kind == "choice" then
+			for _, id in ipairs(entrySpells(entry)) do
+				if id and sameSpell(id, spellID) then
+					local name = ns.API.SpellName(spellID)
+					local dur = ns.FOREVER_DURATIONS and (ns.FOREVER_DURATIONS[name] or ns.FOREVER_DURATIONS[spellID])
+					ownCasts[i] = { at = GetTime(), id = spellID, dur = tonumber(dur) or 300 }
+					return
+				end
+			end
+		end
+	end
+end
+
+-- dying takes your buffs with it
+function Buffs.NoteDeath()
+	for _, c in pairs(ownCasts) do
+		c.at = -1e9
+	end
+end
+
 function Buffs.NoteCast(spellID)
 	if spellID and SUMMONS[spellID] and ns.db then
 		ns.db.lastDemon = spellID
+	end
+	if spellID then
+		pcall(noteOwnCast, spellID)
 	end
 	if spellID and #held > 0 then
 		-- any rank of the same spell counts (Blessing of Might rank 4 clears
@@ -337,15 +391,22 @@ local function aurasReadable(unit)
 	if not (issecretvalue and C_UnitAuras and C_UnitAuras.GetAuraDataByIndex) then
 		return true
 	end
-	local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, unit, 1, "HELPFUL")
-	if not ok then
-		return false
+	-- readable if any of your buffs can be read: one buff the game always
+	-- hides (some server buffs) mustn't freeze every reminder
+	for i = 1, 40 do
+		local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, unit, i, "HELPFUL")
+		if not ok then
+			return false
+		end
+		if type(aura) ~= "table" then
+			return i == 1 -- no buffs at all: nothing hidden
+		end
+		local id, name = aura.spellId, aura.name
+		if not (issecretvalue(id) or issecretvalue(name)) then
+			return true
+		end
 	end
-	if type(aura) ~= "table" then
-		return true
-	end
-	local id, name = aura.spellId, aura.name
-	return not (issecretvalue(id) or issecretvalue(name))
+	return false
 end
 Buffs.AurasReadable = aurasReadable
 
@@ -603,6 +664,56 @@ local function active()
 	return true
 end
 
+-- /rcr buffs why: what the reminders see right now, line by line
+function Buffs.Explain()
+	local out = {}
+	local function add(fmt, ...)
+		out[#out + 1] = fmt:format(...)
+	end
+	local function name(id)
+		return id and tostring(ns.API.SpellName and ns.API.SpellName(id) or id) or "-"
+	end
+	local token = ns.ClassToken and ns.ClassToken()
+	add("class %s, game %s, role %s, reminders %s", tostring(token), tostring(ns.GAME), role(),
+		(ns.db and ns.db.showBuffs == false) and "OFF (/rcr buffs)" or "on")
+	add("dead %s, mounted %s, taxi %s, in combat %s, buffs readable %s",
+		tostring(call(UnitIsDeadOrGhost, "player") and true or false), tostring(call(IsMounted) and true or false),
+		tostring(call(UnitOnTaxi, "player") and true or false), tostring(call(UnitAffectingCombat, "player") and true or false),
+		tostring(aurasReadable("player")))
+	if ns.API.ShouldHideIdle and ns.API.ShouldHideIdle() then
+		add("|cffff8040the HUD is hidden right now (dead, mounted, eating or in town), and the reminders with it|r")
+	end
+	local list = ((ns.GAME == "forever" and FOREVER or CLASS) or {})[token] or {}
+	for i, entry in ipairs(list) do
+		local kind = entry.kind or "aura"
+		local miss, _, pick = missing(entry)
+		add("%d. %s %s: %s%s", i, kind, name(entry.spell), miss and "|cffff8040MISSING|r" or "ok",
+			pick and (" -> remind " .. name(pick)) or "")
+		if kind == "anyof" then
+			local up, knownL = {}, {}
+			for _, id in ipairs(entry.any or {}) do
+				if auraUp(id) then
+					up[#up + 1] = name(id)
+				end
+				if known(id) then
+					knownL[#knownL + 1] = name(id)
+				end
+			end
+			add("    up: %s", #up > 0 and table.concat(up, ", ") or "none")
+			add("    known: %s", #knownL > 0 and table.concat(knownL, ", ") or "|cffff8040none|r")
+		elseif entry.spell then
+			add("    known %s, up %s", tostring(known(entry.spell)), tostring(auraUp(entry.spell)))
+		end
+	end
+	local m = Buffs.Missing()
+	local shown = {}
+	for _, id in ipairs(m) do
+		shown[#shown + 1] = name(id)
+	end
+	add("reminders shown: %s", #shown > 0 and table.concat(shown, ", ") or "none")
+	return out
+end
+
 -- The spells to remind about, most important first (at most 4).
 function Buffs.Missing()
 	trayCache = nil
@@ -611,10 +722,32 @@ function Buffs.Missing()
 	end
 	-- Forever hides buffs in combat (and on some maps): keep what was missing
 	-- when we could last tell, minus what you've cast since
-	if ns.GAME == "forever" and (call(InCombatLockdown) or call(UnitAffectingCombat, "player") or not aurasReadable("player")) then
+	local fighting = call(InCombatLockdown) or call(UnitAffectingCombat, "player")
+	if ns.GAME == "forever" and (fighting or not aurasReadable("player")) then
 		local out = {}
 		for i, id in ipairs(held) do
 			out[i] = id
+		end
+		-- out of combat but the game hides your buffs (battlegrounds): a buff
+		-- you cast yourself is due again once it has run out (or you died)
+		if not fighting and ownList then
+			local now = GetTime()
+			for i, c in pairs(ownCasts) do
+				if #out < 4 and now >= c.at + c.dur then
+					local dup = false
+					for _, id in ipairs(out) do
+						if sameSpell(id, c.id) then
+							dup = true
+						end
+					end
+					if not dup then
+						local id = ns.API.Resolve(c.id) or c.id
+						out[#out + 1] = id
+						held[#held + 1] = id
+						heldIds[id] = entryIds(ownList[i])
+					end
+				end
+			end
 		end
 		Buffs.who = heldWho
 		return out

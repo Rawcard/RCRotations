@@ -182,9 +182,63 @@ local SUMMONS = { [FL.SummonImp or 0] = true, [FL.SummonVoidwalker or 0] = true,
 -- started stay up (held) until combat ends; one goes away when you cast it.
 local held, heldWho, heldIds = {}, {}, {}
 
+-- Your own buff casts, for places where the game hides your buffs even out of
+-- combat (battlegrounds such as Alterac Valley): reminder entry -> { at, id, dur }
+local ownCasts = {}
+local ownList -- the list ownCasts indexes into
+
+local function sameSpell(a, b)
+	if a == b then
+		return true
+	end
+	local na = ns.API and ns.API.SpellName and ns.API.SpellName(a)
+	local nb = ns.API and ns.API.SpellName and ns.API.SpellName(b)
+	return type(na) == "string" and na ~= "" and na == nb
+end
+
+local function entrySpells(entry)
+	local out = { entry.spell }
+	for _, id in ipairs(entry.alt or {}) do out[#out + 1] = id end
+	for _, id in ipairs(entry.any or {}) do out[#out + 1] = id end
+	for _, c in ipairs(entry.choose or {}) do out[#out + 1] = type(c) == "table" and c.spell or c end
+	return out
+end
+
+local function noteOwnCast(spellID)
+	local token = ns.ClassToken and ns.ClassToken()
+	local list = ns.GAME == "forever" and FOREVER and FOREVER[token]
+	if not list then
+		return
+	end
+	ownList = list
+	for i, entry in ipairs(list) do
+		local kind = entry.kind or "aura"
+		if kind == "aura" or kind == "anyof" or kind == "choice" then
+			for _, id in ipairs(entrySpells(entry)) do
+				if id and sameSpell(id, spellID) then
+					local name = ns.API.SpellName(spellID)
+					local dur = ns.FOREVER_DURATIONS and (ns.FOREVER_DURATIONS[name] or ns.FOREVER_DURATIONS[spellID])
+					ownCasts[i] = { at = GetTime(), id = spellID, dur = tonumber(dur) or 300 }
+					return
+				end
+			end
+		end
+	end
+end
+
+-- dying takes your buffs with it
+function Buffs.NoteDeath()
+	for _, c in pairs(ownCasts) do
+		c.at = -1e9
+	end
+end
+
 function Buffs.NoteCast(spellID)
 	if spellID and SUMMONS[spellID] and ns.db then
 		ns.db.lastDemon = spellID
+	end
+	if spellID then
+		pcall(noteOwnCast, spellID)
 	end
 	if spellID and #held > 0 then
 		-- any rank of the same spell counts (Blessing of Might rank 4 clears
@@ -668,10 +722,32 @@ function Buffs.Missing()
 	end
 	-- Forever hides buffs in combat (and on some maps): keep what was missing
 	-- when we could last tell, minus what you've cast since
-	if ns.GAME == "forever" and (call(InCombatLockdown) or call(UnitAffectingCombat, "player") or not aurasReadable("player")) then
+	local fighting = call(InCombatLockdown) or call(UnitAffectingCombat, "player")
+	if ns.GAME == "forever" and (fighting or not aurasReadable("player")) then
 		local out = {}
 		for i, id in ipairs(held) do
 			out[i] = id
+		end
+		-- out of combat but the game hides your buffs (battlegrounds): a buff
+		-- you cast yourself is due again once it has run out (or you died)
+		if not fighting and ownList then
+			local now = GetTime()
+			for i, c in pairs(ownCasts) do
+				if #out < 4 and now >= c.at + c.dur then
+					local dup = false
+					for _, id in ipairs(out) do
+						if sameSpell(id, c.id) then
+							dup = true
+						end
+					end
+					if not dup then
+						local id = ns.API.Resolve(c.id) or c.id
+						out[#out + 1] = id
+						held[#held + 1] = id
+						heldIds[id] = entryIds(ownList[i])
+					end
+				end
+			end
 		end
 		Buffs.who = heldWho
 		return out

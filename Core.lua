@@ -902,7 +902,41 @@ local function castOnSomeoneElse(guid)
 	end
 	-- "Name-Realm" for players from another realm
 	who = who:match("^([^%-]+)") or who
-	return who ~= me
+	if who == me then
+		return false
+	end
+	-- only a friendly player counts (a groupmate, or the friendly player you
+	-- have targeted): a self buff cast with a mob targeted names the mob
+	local function named(unit)
+		local okE, exists = pcall(UnitExists, unit)
+		if not okE or not exists or (issecretvalue and issecretvalue(exists)) then
+			return false
+		end
+		local okU, n = pcall(UnitName, unit)
+		if not okU or type(n) ~= "string" or (issecretvalue and issecretvalue(n)) then
+			return false
+		end
+		return n == who
+	end
+	for i = 1, 4 do
+		if named("party" .. i) then
+			return true
+		end
+	end
+	local okR, inRaid = pcall(IsInRaid)
+	if okR and inRaid == true then
+		for i = 1, 40 do
+			if named("raid" .. i) then
+				return true
+			end
+		end
+	end
+	local okP, isPlayer = pcall(UnitIsPlayer, "target")
+	local okF, friend = pcall(UnitIsFriend, "player", "target")
+	if okP and okF and isPlayer == true and friend == true and named("target") then
+		return true
+	end
+	return false
 end
 
 frame:SetScript("OnEvent", function(_, event, unit, castGUID, spellID)
@@ -973,6 +1007,9 @@ frame:SetScript("OnEvent", function(_, event, unit, castGUID, spellID)
 		end
 		forceTick()
 	elseif event == "PLAYER_DEAD" or event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST" or event == "PLAYER_UPDATE_RESTING" or event == "PLAYER_MOUNT_DISPLAY_CHANGED" then
+		if event == "PLAYER_DEAD" and ns.Buffs and ns.Buffs.NoteDeath then
+			pcall(ns.Buffs.NoteDeath) -- dying drops your buffs
+		end
 		forceTick()
 	elseif event == "PLAYER_TARGET_CHANGED" then
 		ns.API.castTarget = false

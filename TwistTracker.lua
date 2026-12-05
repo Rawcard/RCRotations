@@ -324,6 +324,7 @@ function W.Refresh()
 			p:SetShown(i <= cmd)
 			p:SetColorTexture(i <= phase and 0.35 or 0.25, i <= phase and 0.65 or 0.25, i <= phase and 1 or 0.25, 1)
 		end
+		frame.swap:SetTextColor(0.3, 1, 0.3)
 		frame.swap:SetText(phase >= cmd and "SWAP" or "")
 		return
 	end
@@ -364,10 +365,49 @@ function W.Refresh()
 	if twistSeal then
 		local other = OTHER[current]
 		ready = seal(other) and ns.API.TwistReady and ns.API.TwistReady(seal(other))
+		-- echoes are stored, but the swap follows the rotation (WoWSims' rules:
+		-- Judgement first, and stay on Command while Judgement is about to be
+		-- ready): SWAP when the main icon shows the seal, NEXT when it's right
+		-- behind, WAIT while the rotation holds
+		if ready then
+			frame.swap:SetText(W.SwapWord(seal(other)))
+			return
+		end
 	elseif echoId then
 		ready = stacks >= 3 and ns.API.InCombat and ns.API.InCombat()
 	end
+	frame.swap:SetTextColor(0.3, 1, 0.3)
 	frame.swap:SetText(ready and "SWAP" or "")
+end
+
+-- Where the rotation has this seal: SWAP (shown now), NEXT (right behind), WAIT
+function W.SwapWord(sealID)
+	local q = ns.lastQueue
+	local name = sealID and ns.API.SpellName(sealID)
+	local word, color = "WAIT", { 0.6, 0.6, 0.6 }
+	if ns.db and ns.db.showRotation == false then
+		q, word, color = nil, "SWAP", { 0.3, 1, 0.3 } -- no rotation shown: echoes decide
+	end
+	if type(q) == "table" and type(name) == "string" then
+		local shown = 0
+		for i = 1, math.min(#q, 3) do
+			if not (q.soon and q.soon[q[i]]) then
+				shown = shown + 1
+				if ns.API.SpellName(q[i]) == name then
+					if shown == 1 then
+						word, color = "SWAP", { 0.3, 1, 0.3 }
+					else
+						word, color = "NEXT", { 1, 0.82, 0.2 }
+					end
+					break
+				end
+			end
+		end
+	end
+	if frame then
+		frame.swap:SetTextColor(color[1], color[2], color[3])
+	end
+	return word
 end
 
 local ev = CreateFrame("Frame")

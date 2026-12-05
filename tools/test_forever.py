@@ -1190,6 +1190,14 @@ if CLASS_FILE == "PALADIN" then
 	ns.Twist.Refresh()
 	assert(not ns.Twist.Frame().shown, "twist tracker: hidden with the HUD while mounted")
 	IsMounted, ns.db.hideIdle = wasMounted, wasIdle
+	-- SWAP follows the rotation: shown now, right behind (NEXT), or held (WAIT)
+	ns.lastQueue = { P.SealRighteousness }
+	assert(ns.Twist.SwapWord(P.SealRighteousness) == "SWAP", "swap word: seal shown now")
+	ns.lastQueue = { P.Judgement, P.SealRighteousness }
+	assert(ns.Twist.SwapWord(P.SealRighteousness) == "NEXT", "swap word: Judgement first, then the seal")
+	ns.lastQueue = { P.HolyStrike or P.Judgement }
+	assert(ns.Twist.SwapWord(P.SealRighteousness) == "WAIT", "swap word: rotation holding")
+	ns.lastQueue = nil
 	KNOWN[1310735] = nil
 	if ns.API.InvalidateSpells then pcall(ns.API.InvalidateSpells, true) end
 	NOW = NOW + 2000
@@ -1313,9 +1321,14 @@ if CLASS_FILE == "PALADIN" then
 	ns.Twist.Refresh()
 	assert(not RCRotationsTwist.shown, "turned off in Options: no tracker even with Unsealed Wrath")
 	ns.db.showTwist = nil
+	ns.lastQueue = { ns.Spell.Paladin.SealCommand } -- the rotation shows the swap too
 	ns.Twist.Refresh()
 	assert(RCRotationsTwist.name.text == "Righteousness", "tracker shows the seal you have, got " .. tostring(RCRotationsTwist.name.text))
 	assert(RCRotationsTwist.swap.text == "SWAP", "tracker says SWAP on the swing to change seal")
+	ns.lastQueue = { ns.Spell.Paladin.Judgement, ns.Spell.Paladin.SealCommand }
+	ns.Twist.Refresh()
+	assert(RCRotationsTwist.swap.text == "NEXT", "Judgement first: tracker says NEXT, got " .. tostring(RCRotationsTwist.swap.text))
+	ns.lastQueue = nil
 	-- any seal with an Echo: Wisdom shows its echoes out of 3 and SWAP at 3
 	do
 		local wasCombat = COMBAT

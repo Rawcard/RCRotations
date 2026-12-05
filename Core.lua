@@ -614,6 +614,7 @@ function ns.Tick()
 	end
 	local idle = ns.API.ShouldHideIdle and ns.API.ShouldHideIdle()
 	local queue = (ns.db.showRotation ~= false and not idle) and ns.BuildQueue() or {}
+	ns.lastQueue = queue -- the seal twist tracker reads what the rotation shows
 	local defense = (ns.db.showDefense ~= false and not idle) and ns.BuildDefense() or nil
 	local interrupt = (ns.db.showInterrupt ~= false and not idle) and ns.BuildInterrupt() or nil
 	local purge = (ns.db.showPurge ~= false and not idle) and ns.BuildPurge() or nil

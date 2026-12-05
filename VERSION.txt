@@ -10,6 +10,10 @@
     show are still checked.
   - a blessing (or Fortitude, Mark of the Wild...) cast on a groupmate no longer counts as your
     own. Only a buff you cast on yourself clears your reminder.
+- Seal twist tracker follows the rotation: SWAP (green) when the main icon shows the seal swap,
+  NEXT (gold) when the swap comes right after what the main icon shows (usually Judgement), and
+  WAIT (grey) while the rotation holds you on the seal (Judgement about to be ready). Before, it
+  said SWAP as soon as enough echoes were stored, even when the rotation wanted Judgement first.
 - /rcr buffs why: lists what the buff reminders see right now (known blessings, which buffs
   are up, what's missing), to send in when a reminder doesn't show.
 

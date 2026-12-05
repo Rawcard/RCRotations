@@ -1108,6 +1108,44 @@ do
 	ns.db.combatMode, ns.db.autoEnemies = nil, nil
 	report.aoe = "ok"
 end
+-- Blessing reminders: a blessing cast on a groupmate isn't yours; one buff the
+-- game always hides doesn't freeze the reminders
+if CLASS_FILE == "PALADIN" then
+	local P = ns.Spell.Paladin
+	local savedK = KNOWN
+	KNOWN = { [P.BlessingMight] = true, [P.BlessingKings] = true }
+	if ns.API.InvalidateSpells then pcall(ns.API.InvalidateSpells, true) end
+	local wasC, wasS, wasA = COMBAT, AURAS_SECRET, AURAS.player
+	COMBAT, AURAS_SECRET, AURAS.player = false, false, {}
+	NOW = NOW + 4000
+	local function has(list) for _, x in ipairs(list) do local n = ns.API.SpellName(x) if n == ns.API.SpellName(P.BlessingKings) or n == ns.API.SpellName(P.BlessingMight) then return true end end end
+	local before = ns.Buffs.Missing()
+	assert(has(before), "no blessing: a blessing reminder\n" .. table.concat(ns.Buffs.Explain(), "\n"))
+	-- in combat, Kings cast on a groupmate leaves your own reminder up
+	COMBAT, AURAS_SECRET = true, true
+	fire("UNIT_SPELLCAST_SENT", "player", "Bob", "Cast-91", P.BlessingKings)
+	fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-91", P.BlessingKings)
+	assert(has(ns.Buffs.Missing()), "Kings on a groupmate: your own reminder stays")
+	-- on yourself it clears
+	fire("UNIT_SPELLCAST_SENT", "player", UnitName("player"), "Cast-92", P.BlessingKings)
+	fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-92", P.BlessingKings)
+	assert(not has(ns.Buffs.Missing()), "Kings on yourself clears the reminder")
+	COMBAT, AURAS_SECRET = false, false
+	NOW = NOW + 4000
+	-- out of combat with one buff the game always hides: still checked
+	local wasGet = C_UnitAuras.GetAuraDataByIndex
+	C_UnitAuras.GetAuraDataByIndex = function(unit, i, filter)
+		if unit == "player" and i == 1 then return { spellId = secret(123), name = secret("Hidden") } end
+		if unit == "player" and i == 2 then return { spellId = 456, name = "Well Fed" } end
+		return nil
+	end
+	assert(ns.Buffs.AurasReadable("player"), "one hidden buff among readable ones: buffs readable")
+	C_UnitAuras.GetAuraDataByIndex = wasGet
+	COMBAT, AURAS_SECRET, AURAS.player = wasC, wasS, wasA
+	KNOWN = savedK
+	if ns.API.InvalidateSpells then pcall(ns.API.InvalidateSpells, true) end
+end
+
 -- Seal twist tracker: hidden with no seal up, and with the HUD when idle
 if CLASS_FILE == "PALADIN" then
 	local P = ns.Spell.Paladin

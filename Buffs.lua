@@ -337,15 +337,22 @@ local function aurasReadable(unit)
 	if not (issecretvalue and C_UnitAuras and C_UnitAuras.GetAuraDataByIndex) then
 		return true
 	end
-	local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, unit, 1, "HELPFUL")
-	if not ok then
-		return false
+	-- readable if any of your buffs can be read: one buff the game always
+	-- hides (some server buffs) mustn't freeze every reminder
+	for i = 1, 40 do
+		local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, unit, i, "HELPFUL")
+		if not ok then
+			return false
+		end
+		if type(aura) ~= "table" then
+			return i == 1 -- no buffs at all: nothing hidden
+		end
+		local id, name = aura.spellId, aura.name
+		if not (issecretvalue(id) or issecretvalue(name)) then
+			return true
+		end
 	end
-	if type(aura) ~= "table" then
-		return true
-	end
-	local id, name = aura.spellId, aura.name
-	return not (issecretvalue(id) or issecretvalue(name))
+	return false
 end
 Buffs.AurasReadable = aurasReadable
 
@@ -601,6 +608,56 @@ local function active()
 		return false
 	end
 	return true
+end
+
+-- /rcr buffs why: what the reminders see right now, line by line
+function Buffs.Explain()
+	local out = {}
+	local function add(fmt, ...)
+		out[#out + 1] = fmt:format(...)
+	end
+	local function name(id)
+		return id and tostring(ns.API.SpellName and ns.API.SpellName(id) or id) or "-"
+	end
+	local token = ns.ClassToken and ns.ClassToken()
+	add("class %s, game %s, role %s, reminders %s", tostring(token), tostring(ns.GAME), role(),
+		(ns.db and ns.db.showBuffs == false) and "OFF (/rcr buffs)" or "on")
+	add("dead %s, mounted %s, taxi %s, in combat %s, buffs readable %s",
+		tostring(call(UnitIsDeadOrGhost, "player") and true or false), tostring(call(IsMounted) and true or false),
+		tostring(call(UnitOnTaxi, "player") and true or false), tostring(call(UnitAffectingCombat, "player") and true or false),
+		tostring(aurasReadable("player")))
+	if ns.API.ShouldHideIdle and ns.API.ShouldHideIdle() then
+		add("|cffff8040the HUD is hidden right now (dead, mounted, eating or in town), and the reminders with it|r")
+	end
+	local list = ((ns.GAME == "forever" and FOREVER or CLASS) or {})[token] or {}
+	for i, entry in ipairs(list) do
+		local kind = entry.kind or "aura"
+		local miss, _, pick = missing(entry)
+		add("%d. %s %s: %s%s", i, kind, name(entry.spell), miss and "|cffff8040MISSING|r" or "ok",
+			pick and (" -> remind " .. name(pick)) or "")
+		if kind == "anyof" then
+			local up, knownL = {}, {}
+			for _, id in ipairs(entry.any or {}) do
+				if auraUp(id) then
+					up[#up + 1] = name(id)
+				end
+				if known(id) then
+					knownL[#knownL + 1] = name(id)
+				end
+			end
+			add("    up: %s", #up > 0 and table.concat(up, ", ") or "none")
+			add("    known: %s", #knownL > 0 and table.concat(knownL, ", ") or "|cffff8040none|r")
+		elseif entry.spell then
+			add("    known %s, up %s", tostring(known(entry.spell)), tostring(auraUp(entry.spell)))
+		end
+	end
+	local m = Buffs.Missing()
+	local shown = {}
+	for _, id in ipairs(m) do
+		shown[#shown + 1] = name(id)
+	end
+	add("reminders shown: %s", #shown > 0 and table.concat(shown, ", ") or "none")
+	return out
 end
 
 -- The spells to remind about, most important first (at most 4).

@@ -4,7 +4,8 @@
 -- keeps up as you train. Spell names are filled in from the game when the
 -- macro is made, so it works in every language. Damage macros pick the nearest
 -- enemy when you have no enemy targeted (or it's dead) and start your attack.
--- In a macro body, {123} is the name of spell 123.
+-- In a macro body, {123} is the name of spell 123; {Revive} is a spell by its
+-- English name (for spells Forever added), looked up in your language if it can be.
 local addonName, ns = ...
 
 local M = {}
@@ -38,7 +39,16 @@ local FOCUS_DESC = " Alt-click to make your target (or mouseover) your focus; wi
 local function focusDef(name, what, id, stop)
 	return { name = name, desc = what .. " on your focus." .. FOCUS_DESC, body = focusCast(id, stop), focus = true }
 end
-local SET_FOCUS = { name = "Set Focus", desc = "Makes your mouseover (or target) your focus. Alt-click clears it.", body = "/clearfocus [mod:alt]\n/stopmacro [mod:alt]\n/focus [@mouseover,exists][]", focus = true }
+local SET_FOCUS = { name = "Set Focus", desc = "Makes your mouseover (or target) your focus. Ctrl-click clears it.", body = "/clearfocus [mod:ctrl]\n/stopmacro [mod:ctrl]\n/focus [@mouseover,exists,nodead][]", focus = true }
+-- macros adapted from classicwowforever.com (CC BY 4.0: free to reuse with credit and a link).
+-- Their Shift buttons use Alt here: Forever's Focus Cast Key is Shift and wins over [mod:shift].
+local CWF = "classicwowforever.com"
+local function cwf(def)
+	def.source = CWF
+	return def
+end
+SET_FOCUS.source = CWF
+local HELPALT = "[mod:alt,@mouseover,help,nodead][mod:alt,help,nodead][mod:alt,@player]"
 
 -- name (16 letters at most), what it does, body
 M.LIBRARY = {
@@ -150,6 +160,18 @@ M.LIBRARY = {
 		focusDef("Focus Hibernate", "Hibernate", 2637),
 		focusDef("Focus Roots", "Entangling Roots", 339),
 		focusDef("Focus Bash", "Bash (Bear Form)", 5211),
+		cwf({ name = "Rebirth", desc = "Rebirth the dead friendly under your cursor, or your dead target.", body = "#showtooltip\n/cast [@mouseover,help,dead][help,dead][] {20484}" }),
+		cwf({ name = "Rebirth/Revive", desc = "Rebirth the dead player under your cursor or your target in combat, Revive them out of combat.", body = "#showtooltip [combat] {20484}; {Revive}\n/cast [@mouseover,help,dead,combat][help,dead,combat] {20484}\n/cast [@mouseover,help,dead,nocombat][help,dead,nocombat] {Revive}" }),
+		cwf({ name = "Remove Curse", desc = "Remove Curse on your mouseover, your friendly target, or yourself.", body = helpCast(2782) }),
+		cwf({ name = "Cure Poison", desc = "Leaves your form and cures a poison on your mouseover, target or yourself; hold Alt for Abolish Poison.", body = "#showtooltip {8946}\n/cancelform\n/cast " .. HELPALT .. " {2893}; " .. HELP .. " {8946}" }),
+		cwf({ name = "Innervate", desc = "Leaves your form and Innervates your mouseover, friendly target, or yourself.", body = "#showtooltip\n/cancelform\n/cast " .. HELP .. " {29166}" }),
+		cwf({ name = "Wild / Thorns", desc = "Leaves your form; Mark of the Wild on your mouseover, target or yourself, hold Alt for Thorns.", body = "#showtooltip [mod:alt] {467}; {1126}\n/cancelform\n/cast " .. HELPALT .. " {467}; " .. HELP .. " {1126}" }),
+		cwf({ name = "Wild / Gift", desc = "Leaves your form; Mark of the Wild on your mouseover, target or yourself, hold Ctrl for Gift of the Wild on the whole group.", body = "#showtooltip [mod:ctrl] {21849}; {1126}\n/cancelform\n/cast [mod:ctrl] {21849}; " .. HELP .. " {1126}" }),
+		cwf({ name = "Cat / Bear", desc = "Dismounts and goes into Cat Form; hold Alt for Bear Form.", body = "#showtooltip [mod:alt] {5487}; {768}\n/dismount\n/cast [mod:alt] {5487}; {768}" }),
+		cwf({ name = "Travel Form", desc = "Aquatic Form when swimming, Travel Form outdoors, Cat Form anywhere else; dismounts first.", body = "#showtooltip\n/dismount\n/cast [swimming] {1066}; [outdoors] {783}; {768}" }),
+		cwf({ name = "Heal Any Form", desc = "Leaves your form and Healing Touches your mouseover or yourself; hold Alt for Regrowth.", body = "#showtooltip {5185}\n/cancelform\n/cast [mod:alt,@mouseover,help,nodead][mod:alt,@player] {8936}; [@mouseover,help,nodead][@player] {5185}" }),
+		cwf({ name = "Drop Form", desc = "Stops your cast, leaves your form and dismounts in one press.", body = "/stopcasting\n/cancelform\n/dismount" }),
+		cwf({ name = "Barkskin", desc = "Barkskin in any form; hold Alt for Nature's Grasp.", body = "#showtooltip [mod:alt] {16689}; {22812}\n/cast [mod:alt] {16689}; {22812}" }),
 		SET_FOCUS,
 	},
 }
@@ -165,6 +187,16 @@ local function spellName(id)
 	return n
 end
 
+-- a spell written by name: your language's name if the game knows it
+local function byName(name)
+	local info = C_Spell and C_Spell.GetSpellInfo and C_Spell.GetSpellInfo(name)
+	local n = type(info) == "table" and info.name or (GetSpellInfo and GetSpellInfo(name))
+	if type(n) == "string" and n ~= "" and not (issecretvalue and issecretvalue(n)) then
+		return n
+	end
+	return name
+end
+
 -- The macro text with spell names in your language; nil, missing spell ID if
 -- a spell isn't in this game.
 function M.Body(def)
@@ -176,6 +208,9 @@ function M.Body(def)
 			return ""
 		end
 		return n
+	end)
+	body = body:gsub("{([%a][^}]*)}", function(name)
+		return byName(name)
 	end)
 	if missing then
 		return nil, missing
@@ -193,6 +228,15 @@ function M.Unlearned(def)
 		id = tonumber(id)
 		if not (ns.API and ns.API.Known and ns.API.Known(id)) then
 			out[#out + 1] = spellName(id) or tostring(id)
+		end
+	end
+	for name in (def.body or ""):gmatch("{([%a][^}]*)}") do
+		local known = C_Spell and C_Spell.GetSpellInfo and C_Spell.GetSpellInfo(name)
+		if not known and GetSpellInfo then
+			known = GetSpellInfo(name)
+		end
+		if not known then
+			out[#out + 1] = name
 		end
 	end
 	return out
@@ -485,6 +529,9 @@ local function rowAt(f, i)
 			GameTooltip:AddLine(line, 0.9, 0.9, 0.9)
 		end
 		GameTooltip:AddLine(" ")
+		if self.def.source then
+			GameTooltip:AddLine(ns.T("MACRO_FROM"):format(self.def.source), 0.6, 0.8, 1)
+		end
 		GameTooltip:AddLine(ns.T("MACRO_TIP"), 0.6, 0.6, 0.6, true)
 		GameTooltip:Show()
 	end)
@@ -512,22 +559,62 @@ local function buildList()
 	end)
 	f.slots = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 	f.slots:SetPoint("BOTTOMLEFT", 16, 22)
+	-- more macros than fit: scroll with the mouse wheel
+	f.offset = 0
+	f.more = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	f.more:SetPoint("BOTTOMLEFT", 16, 50)
+	f.credit = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	f.credit:SetPoint("BOTTOMLEFT", 16, 36)
+	f.credit:SetPoint("RIGHT", -170, 0)
+	f.credit:SetJustifyH("LEFT")
+	if f.EnableMouseWheel then
+		f:EnableMouseWheel(true)
+	end
+	f:SetScript("OnMouseWheel", function(self, delta)
+		M.Scroll(-delta)
+	end)
 	return f
 end
 
-function M.ShowClass(token)
+M.VISIBLE = 10
+
+-- scroll the macro list by n rows (+ down, - up)
+function M.Scroll(n)
+	local f = listWin
+	if not (f and f.token) then
+		return
+	end
+	local total = #M.ForClass(f.token)
+	local top = math.max(0, total - M.VISIBLE)
+	f.offset = math.max(0, math.min(top, (f.offset or 0) + n * 3))
+	M.ShowClass(f.token, true)
+end
+
+function M.ShowClass(token, keepScroll)
 	token = token or (ns.ClassToken and ns.ClassToken())
 	if not listWin then
 		listWin = buildList()
 	end
 	local f = listWin
+	if f.token ~= token or not keepScroll then
+		f.offset = 0
+	end
 	f.token = token
 	local mine = token == (ns.ClassToken and ns.ClassToken())
 	local r, g, b = classColor(token)
 	f.title:SetText(ns.T("MACRO_CLASS_TITLE"):format(className(token)))
 	f.title:SetTextColor(r, g, b)
 	f.hint:SetText(mine and ns.T("MACRO_HINT") or ns.T("MACRO_HINT_OTHER"):format(className(token)))
-	local defs = M.ForClass(token)
+	local all = M.ForClass(token)
+	local defs, credited = {}, false
+	for i = 1, math.min(M.VISIBLE, #all - f.offset) do
+		defs[i] = all[f.offset + i]
+	end
+	for _, def in ipairs(all) do
+		credited = credited or def.source ~= nil
+	end
+	f.credit:SetText(credited and ns.T("MACRO_CREDIT") or "")
+	f.more:SetText(#all > M.VISIBLE and ns.T("MACRO_MORE"):format(f.offset + 1, f.offset + #defs, #all) or "")
 	for i, def in ipairs(defs) do
 		local row = rowAt(f, i)
 		row.def = def
@@ -550,7 +637,7 @@ function M.ShowClass(token)
 		f.rows[i]:Hide()
 	end
 	f.slots:SetText(slotText())
-	f:SetHeight(72 + #defs * 48 + 52)
+	f:SetHeight(72 + #defs * 48 + 52 + (credited and 16 or 0) + (#all > M.VISIBLE and 16 or 0))
 	f:Show()
 	if classesWin and classesWin:IsShown() then
 		classesWin.slots:SetText(slotText())

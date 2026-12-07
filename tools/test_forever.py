@@ -596,6 +596,24 @@ step("class macros", function()
 	for _, token in ipairs({ "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }) do
 		assert(find(token, "Set Focus"), token .. " has Set Focus")
 	end
+	-- druid macros from classicwowforever.com: credited, Revive by name, list scrolls
+	local rr = assert(find("DRUID", "Rebirth/Revive"), "Rebirth/Revive macro")
+	assert(rr.source == "classicwowforever.com", "credited to classicwowforever.com")
+	local rb = ns.Macros.Body(rr)
+	assert(rb:find("Revive", 1, true) and not rb:find("{", 1, true), "Revive written by name: " .. rb)
+	local dl = ns.Macros.ShowClass("DRUID")
+	local total = #ns.Macros.ForClass("DRUID")
+	assert(total > ns.Macros.VISIBLE, "druid has more macros than fit")
+	assert(dl.credit:GetText() ~= "", "credit line shown")
+	local shown = 0
+	for _, r in ipairs(dl.rows) do if r:IsShown() then shown = shown + 1 end end
+	assert(shown == ns.Macros.VISIBLE, "10 rows at a time (" .. shown .. ")")
+	dl.scripts.OnMouseWheel(dl, -1)
+	assert(dl.offset == 3 and dl.rows[1].def == ns.Macros.ForClass("DRUID")[4], "mouse wheel scrolls")
+	for _ = 1, 20 do dl.scripts.OnMouseWheel(dl, -1) end
+	assert(dl.rows[1].def == ns.Macros.ForClass("DRUID")[total - ns.Macros.VISIBLE + 1], "scrolls to the last macro, no further")
+	ns.Macros.ShowClass("MAGE")
+	assert(dl.offset == 0, "another class starts at the top")
 	-- make one: per character by default, then Update
 	COMBAT = false
 	assert(ns.Macros.Make(bolt), "made the Lightning Bolt macro")

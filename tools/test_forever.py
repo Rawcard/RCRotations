@@ -577,6 +577,8 @@ step("class macros", function()
 			local body, missing = ns.Macros.Body(def)
 			assert(body, ("%s macro %s: spell %s not in the game, or text too long"):format(token, def.name, tostring(missing)))
 			assert(not body:find("Rank"), "no ranks in macros: " .. def.name)
+			-- Forever's Focus Cast Key is Shift and wins over [mod:shift]
+			assert(not body:find("mod:shift", 1, true), "no Shift in macros (Forever's Focus Cast Key): " .. def.name)
 		end
 	end
 	-- Rob's caster macro
@@ -588,7 +590,7 @@ step("class macros", function()
 	for _, fx in ipairs({ { "MAGE", "Focus Sheep", 118 }, { "ROGUE", "Focus Blind", 2094 }, { "WARLOCK", "Focus Fear", 5782 } }) do
 		local d = assert(find(fx[1], fx[2]), "has " .. fx[2])
 		local b = ns.Macros.Body(d)
-		assert(b:find("/focus [mod:shift", 1, true) and b:find("/stopmacro [mod:shift]", 1, true), fx[2] .. ": shift sets focus")
+		assert(b:find("/focus [mod:alt", 1, true) and b:find("/stopmacro [mod:alt]", 1, true), fx[2] .. ": Alt sets focus")
 		assert(b:find("/cast [@focus,harm,nodead][] " .. ns.API.SpellName(fx[3]), 1, true), fx[2] .. ": casts on focus, else target: " .. b)
 	end
 	for _, token in ipairs({ "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }) do

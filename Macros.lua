@@ -27,29 +27,30 @@ end
 local function harmCast(id)
 	return "#showtooltip\n/cast " .. HARM .. " {" .. id .. "}"
 end
--- Focus macros: Shift-click sets your focus (mouseover, else target);
+-- Focus macros: Alt-click sets your focus (Forever makes Shift its Focus Cast Key,
+-- which wins over [mod:shift] in a macro) (mouseover, else target);
 -- a normal click casts on your focus, or on your target if you have no focus.
 local function focusCast(id, stop)
-	return "#showtooltip\n/focus [mod:shift,@mouseover,exists][mod:shift]\n/stopmacro [mod:shift]\n"
+	return "#showtooltip\n/focus [mod:alt,@mouseover,exists][mod:alt]\n/stopmacro [mod:alt]\n"
 		.. (stop and "/stopcasting\n" or "") .. "/cast [@focus,harm,nodead][] {" .. id .. "}"
 end
-local FOCUS_DESC = " Shift-click to make your target (or mouseover) your focus; without a focus it uses your target."
+local FOCUS_DESC = " Alt-click to make your target (or mouseover) your focus; without a focus it uses your target."
 local function focusDef(name, what, id, stop)
 	return { name = name, desc = what .. " on your focus." .. FOCUS_DESC, body = focusCast(id, stop), focus = true }
 end
-local SET_FOCUS = { name = "Set Focus", desc = "Makes your mouseover (or target) your focus. Shift-click clears it.", body = "/clearfocus [mod:shift]\n/stopmacro [mod:shift]\n/focus [@mouseover,exists][]", focus = true }
+local SET_FOCUS = { name = "Set Focus", desc = "Makes your mouseover (or target) your focus. Alt-click clears it.", body = "/clearfocus [mod:alt]\n/stopmacro [mod:alt]\n/focus [@mouseover,exists][]", focus = true }
 
 -- name (16 letters at most), what it does, body
 M.LIBRARY = {
 	WARRIOR = {
 		{ name = "Heroic Strike", desc = "Targets the nearest enemy, starts attacking, Heroic Strike.", body = melee(78) },
-		{ name = "Rage Dump", desc = "Heroic Strike; hold Shift for Cleave.", body = "#showtooltip\n" .. TARGET .. "\n/startattack\n/cast [mod:shift] {845}; {78}" },
+		{ name = "Rage Dump", desc = "Heroic Strike; hold Alt for Cleave.", body = "#showtooltip\n" .. TARGET .. "\n/startattack\n/cast [mod:alt] {845}; {78}" },
 		{ name = "Charge", desc = "Charge in Battle Stance, Intercept in Berserker Stance, otherwise goes to Battle Stance.", body = "#showtooltip\n" .. TARGET .. "\n/cast [stance:1] {100}; [stance:3] {20252}; {2457}" },
 		{ name = "Overpower", desc = "Overpower, switching to Battle Stance first if needed.", body = "#showtooltip\n/startattack\n/cast [stance:1] {7384}; {2457}" },
 		{ name = "Execute", desc = "Starts attacking and uses Execute.", body = "#showtooltip\n/startattack\n/cast {5308}" },
 		{ name = "Interrupt", desc = "Pummel in Berserker Stance, Shield Bash otherwise.", body = "#showtooltip\n/cast [stance:3] {6552}; {72}" },
 		{ name = "Taunt", desc = "Taunt, switching to Defensive Stance first if needed.", body = "#showtooltip\n/cast [stance:2] {355}; {71}" },
-		{ name = "Focus Interrupt", desc = "Pummel in Berserker Stance, Shield Bash otherwise, on your focus." .. FOCUS_DESC, focus = true, body = "#showtooltip\n/focus [mod:shift,@mouseover,exists][mod:shift]\n/stopmacro [mod:shift]\n/cast [stance:3,@focus,harm,nodead][stance:3] {6552}; [@focus,harm,nodead][] {72}" },
+		{ name = "Focus Interrupt", desc = "Pummel in Berserker Stance, Shield Bash otherwise, on your focus." .. FOCUS_DESC, focus = true, body = "#showtooltip\n/focus [mod:alt,@mouseover,exists][mod:alt]\n/stopmacro [mod:alt]\n/cast [stance:3,@focus,harm,nodead][stance:3] {6552}; [@focus,harm,nodead][] {72}" },
 		SET_FOCUS,
 	},
 	PALADIN = {

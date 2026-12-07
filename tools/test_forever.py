@@ -556,6 +556,49 @@ step("options pages scroll", function()
 end)
 step("refresh menu", ns.RefreshOptions or function() end)
 step("what's new", ns.ShowWhatsNew)
+step("class macros", function()
+	-- a macro list like the game's
+	local macros = {}
+	GetMacroIndexByName = function(n) for i, m in ipairs(macros) do if m.name == n then return i end end return 0 end
+	GetNumMacros = function() local a, c = 0, 0 for _, m in ipairs(macros) do if m.char then c = c + 1 else a = a + 1 end end return a, c end
+	CreateMacro = function(n, icon, body, perChar) macros[#macros + 1] = { name = n, body = body, char = perChar } return #macros end
+	EditMacro = function(i, n, icon, body) macros[i].body = body return i end
+	PickupMacro = function() end
+	MAX_CHARACTER_MACROS, MAX_ACCOUNT_MACROS = 18, 120
+	ns.UI.options.navButtons.macros.scripts.OnClick(ns.UI.options.navButtons.macros)
+	local cw = _G.RCRotationsMacroClasses
+	assert(cw and cw.shown, "Class Macros opens the class list window")
+	for _, token in ipairs({ "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }) do
+		cw.buttons[token].scripts.OnClick(cw.buttons[token])
+		local lw = _G.RCRotationsMacroList
+		assert(lw and lw.shown and lw.token == token, "class button opens its macro list: " .. token)
+		for _, def in ipairs(ns.Macros.ForClass(token)) do
+			assert(#def.name <= 16, "macro name too long: " .. def.name)
+			local body, missing = ns.Macros.Body(def)
+			assert(body, ("%s macro %s: spell %s not in the game, or text too long"):format(token, def.name, tostring(missing)))
+			assert(not body:find("Rank"), "no ranks in macros: " .. def.name)
+		end
+	end
+	-- Rob's caster macro
+	local bolt = ns.Macros.ForClass("SHAMAN")[1]
+	local body = ns.Macros.Body(bolt)
+	assert(body:find("#showtooltip") and body:find("/startattack") and body:find("/cast " .. ns.API.SpellName(403), 1, true), "Lightning Bolt macro: " .. body)
+	-- make one: per character by default, then Update
+	COMBAT = false
+	assert(ns.Macros.Make(bolt), "made the Lightning Bolt macro")
+	assert(macros[1].char == true and macros[1].name == "Lightning Bolt", "made per character")
+	assert(ns.Macros.State(bolt) == "made", "made macro can be updated")
+	assert(ns.Macros.Make(bolt) and #macros == 1, "Update edits, doesn't add a second")
+	-- one of your own with the same name: Replace, and Make all leaves it alone
+	macros[#macros + 1] = { name = "Heal", body = "mine" }
+	local before = #macros
+	ns.Macros.MakeAll("SHAMAN")
+	assert(#macros == before + #ns.Macros.ForClass("SHAMAN") - 2, "Make all made the rest, left your Heal alone")
+	assert(macros[before].body == "mine", "your own Heal macro untouched")
+	ns.db.macrosMade = nil
+	assert(ns.Macros.State(bolt) == "taken", "a macro of yours: Replace")
+	cw:Hide(); _G.RCRotationsMacroList:Hide()
+end)
 step("what's new: Discord feedback button", function()
 	local n = ns.ShowWhatsNew()
 	assert(n.discordBtn, "Discord button on the What's new window")

@@ -2,6 +2,14 @@
 
 # 1.5.37
 
+- Class Macros (new, in the options menu): a list of the classes, and for each class its popular
+  macros, made with one click. Spells have no rank, so the macros keep up as you train. Damage
+  macros target the nearest enemy when you don't have one, start your attack and cast
+  (#showtooltip, /startattack, /cast Lightning Bolt...). Others: mouseover heals and buffs,
+  stance-aware Charge / Taunt / Overpower, stealth openers, pet macros, interrupts that stop your
+  cast. Make puts the macro on your cursor so you can drop it on a bar; hover one to read it.
+  Saved for this character by default, or tick "Save for all characters". Your own macros with
+  the same name are left alone by "Make all".
 - Hunter: Strider Kick shares a cooldown with Aimed Shot and Multi-Shot (WoW Forever hotfix,
   December 4). Strider Kick puts them on 8 seconds, and either of them puts Strider Kick on 6.
   In combat, where Forever hides cooldowns, Aimed Shot or Multi-Shot was suggested right after a

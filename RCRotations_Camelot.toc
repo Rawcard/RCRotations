@@ -26,6 +26,7 @@ APL.lua
 Share.lua
 UI.lua
 Options.lua
+Macros.lua
 Glow.lua
 Rotations.lua
 SimData_Mists.lua

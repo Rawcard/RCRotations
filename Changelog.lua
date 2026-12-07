@@ -2,6 +2,12 @@
 local addonName, ns = ...
 ns.CHANGELOG = {
 	{
+		version = "1.5.37",
+		items = {
+			"Hunter: Strider Kick shares a cooldown with Aimed Shot and Multi-Shot (WoW Forever hotfix, December 4). Strider Kick puts them on 8 seconds, and either of them puts Strider Kick on 6. In combat, where Forever hides cooldowns, Aimed Shot or Multi-Shot was suggested right after a Strider Kick.",
+		},
+	},
+	{
 		version = "1.5.36",
 		items = {
 			"Buff reminders in battlegrounds (Alterac Valley): the game hides your buffs there even out of combat, and the reminders froze. Now a buff you cast yourself comes due again when it runs out or when you die, so Kings / Might (and the rest) are asked for again.",
@@ -15,12 +21,6 @@ ns.CHANGELOG = {
 		items = {
 			"What's new window: a \"Feedback (Discord)\" button at the bottom, for feedback, bug reports and rotation testing. WoW can't open web pages, so it shows the invite link ready to copy (Ctrl+C), then paste it into your browser.",
 			"The copy-the-link box (Discord, Workshop app) opens to the right of the window you clicked it from instead of on top of it.",
-		},
-	},
-	{
-		version = "1.5.34",
-		items = {
-			"Seal twist tracker: hides while no seal is up (new option \"Only with a seal up\", on by default, next to the tracker's Unlock button), and with the rest of the HUD when \"Hide HUD when dead, mounted, eating, or in town\" is on. Before, it stayed on screen after combat. It still shows while you're placing it (Unlock or /rcr twist preview).",
 		},
 	},
 }

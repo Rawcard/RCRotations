@@ -1,4 +1,11 @@
-1.5.36
+1.5.37
+
+# 1.5.37
+
+- Hunter: Strider Kick shares a cooldown with Aimed Shot and Multi-Shot (WoW Forever hotfix,
+  December 4). Strider Kick puts them on 8 seconds, and either of them puts Strider Kick on 6.
+  In combat, where Forever hides cooldowns, Aimed Shot or Multi-Shot was suggested right after a
+  Strider Kick.
 
 # 1.5.36
 

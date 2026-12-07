@@ -1108,6 +1108,20 @@ do
 	ns.db.combatMode, ns.db.autoEnemies = nil, nil
 	report.aoe = "ok"
 end
+-- Hunter: Strider Kick shares a cooldown with Aimed Shot and Multi-Shot
+if CLASS_FILE == "HUNTER" then
+	NOW = NOW + 1000
+	ns.API.NoteSpellCast(1317257) -- Strider Kick
+	local a = ns.API.Cooldown(19434)
+	local m = ns.API.Cooldown(2643)
+	assert(a and a > 7.5 and m and m > 7.5, ("Strider Kick puts Aimed Shot / Multi-Shot on 8 s (got %s / %s)"):format(tostring(a), tostring(m)))
+	NOW = NOW + 1000
+	ns.API.NoteSpellCast(2643) -- Multi-Shot
+	local k = ns.API.Cooldown(1317257)
+	assert(k and k > 5.5 and k <= 6.01, "Multi-Shot puts Strider Kick on 6 s (got " .. tostring(k) .. ")")
+	NOW = NOW + 1000
+end
+
 -- Blessing reminders: a blessing cast on a groupmate isn't yours; one buff the
 -- game always hides doesn't freeze the reminders
 if CLASS_FILE == "PALADIN" then

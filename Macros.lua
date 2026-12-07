@@ -370,6 +370,13 @@ local function rowAt(f, i)
 	row.desc:SetJustifyH("LEFT")
 	row.btn = button(row, 96, 24, "")
 	row.btn:SetPoint("RIGHT", row, "RIGHT", 0, 0)
+	-- drag a macro straight from the list onto an action bar (makes it first)
+	row:RegisterForDrag("LeftButton")
+	row:SetScript("OnDragStart", function(self)
+		if self.def and M.Make(self.def, true) and self.btn.label then
+			self.btn.label:SetText(ns.T("MACRO_UPDATE"))
+		end
+	end)
 	-- hover: the macro text
 	row:SetScript("OnEnter", function(self)
 		if not (GameTooltip and self.def) then

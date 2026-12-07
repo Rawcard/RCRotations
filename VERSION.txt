@@ -7,7 +7,8 @@
   macros target the nearest enemy when you don't have one, start your attack and cast
   (#showtooltip, /startattack, /cast Lightning Bolt...). Others: mouseover heals and buffs,
   stance-aware Charge / Taunt / Overpower, stealth openers, pet macros, interrupts that stop your
-  cast. Make puts the macro on your cursor so you can drop it on a bar; hover one to read it.
+  cast. Make puts the macro on your cursor so you can drop it on a bar, or drag it straight from
+  the list onto a bar; hover one to read it.
   Saved for this character by default, or tick "Save for all characters". Your own macros with
   the same name are left alone by "Make all".
 - Hunter: Strider Kick shares a cooldown with Aimed Shot and Multi-Shot (WoW Forever hotfix,

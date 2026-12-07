@@ -597,6 +597,13 @@ step("class macros", function()
 	assert(macros[before].body == "mine", "your own Heal macro untouched")
 	ns.db.macrosMade = nil
 	assert(ns.Macros.State(bolt) == "taken", "a macro of yours: Replace")
+	-- dragging a row makes the macro and picks it up
+	local picked
+	PickupMacro = function(i) picked = i end
+	ns.Macros.ShowClass("MAGE")
+	local row = _G.RCRotationsMacroList.rows[1]
+	row.scripts.OnDragStart(row)
+	assert(picked and macros[picked] and macros[picked].name == row.def.name, "drag a macro onto your bars")
 	cw:Hide(); _G.RCRotationsMacroList:Hide()
 end)
 step("what's new: Discord feedback button", function()

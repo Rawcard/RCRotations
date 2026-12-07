@@ -1039,6 +1039,13 @@ local function groupOf(spellID)
 end
 
 local function fallbackSeconds(spellID)
+	-- WoW Forever's own cooldowns from its game files (plus later hotfixes) come first:
+	-- the hand-made list below predates them and has some Classic numbers
+	local forever = ns.FOREVER_COOLDOWNS
+	local castName = ns.API.SpellName(spellID)
+	if forever and type(castName) == "string" and forever[castName] then
+		return forever[castName]
+	end
 	local map = ns.COOLDOWNS
 	if map and map[spellID] then
 		return map[spellID]

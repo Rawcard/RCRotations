@@ -1720,8 +1720,8 @@ do
 		[Sh.FlameShock] = 6,
 		[Sh.FrostShock] = 6,
 		[Sh.ChainLightning] = 6,
-		[Sh.Stormstrike] = 20,
-		[Sh.ElementalMastery] = 180,
+		[Sh.Stormstrike] = 8,
+		[Sh.ElementalMastery] = 120, -- Lightning Mastery in Forever
 		[Sh.NaturesSwiftness] = 180,
 		[Sh.LavaBurst] = 8,
 		[Sh.Riptide] = 6,

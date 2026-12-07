@@ -19,6 +19,10 @@
   and the PvP sections. Their Shift buttons use Alt or Ctrl here (Forever's Focus Cast Key is
   Shift); the few that use Shift, Ctrl and Alt all at once say so. Long lists scroll with the
   mouse wheel, and Make all makes the section you're looking at.
+- December hotfixes: Volley's new 30 sec cooldown and Lightning Mastery's 2 min cooldown (was 3)
+  are in the addon's cooldown list for when Forever hides cooldowns in combat. That list now
+  prefers Forever's own numbers over older Classic ones (Stormstrike 8 sec, not 20; Multi-Shot
+  6 sec; Shield Wall and Retaliation 15 min...).
 - Hunter: Strider Kick shares a cooldown with Aimed Shot and Multi-Shot (WoW Forever hotfix,
   December 4). Strider Kick puts them on 8 seconds, and either of them puts Strider Kick on 6.
   In combat, where Forever hides cooldowns, Aimed Shot or Multi-Shot was suggested right after a

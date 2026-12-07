@@ -27,6 +27,17 @@ end
 local function harmCast(id)
 	return "#showtooltip\n/cast " .. HARM .. " {" .. id .. "}"
 end
+-- Focus macros: Shift-click sets your focus (mouseover, else target);
+-- a normal click casts on your focus, or on your target if you have no focus.
+local function focusCast(id, stop)
+	return "#showtooltip\n/focus [mod:shift,@mouseover,exists][mod:shift]\n/stopmacro [mod:shift]\n"
+		.. (stop and "/stopcasting\n" or "") .. "/cast [@focus,harm,nodead][] {" .. id .. "}"
+end
+local FOCUS_DESC = " Shift-click to make your target (or mouseover) your focus; without a focus it uses your target."
+local function focusDef(name, what, id, stop)
+	return { name = name, desc = what .. " on your focus." .. FOCUS_DESC, body = focusCast(id, stop), focus = true }
+end
+local SET_FOCUS = { name = "Set Focus", desc = "Makes your mouseover (or target) your focus. Shift-click clears it.", body = "/clearfocus [mod:shift]\n/stopmacro [mod:shift]\n/focus [@mouseover,exists][]", focus = true }
 
 -- name (16 letters at most), what it does, body
 M.LIBRARY = {
@@ -38,6 +49,8 @@ M.LIBRARY = {
 		{ name = "Execute", desc = "Starts attacking and uses Execute.", body = "#showtooltip\n/startattack\n/cast {5308}" },
 		{ name = "Interrupt", desc = "Pummel in Berserker Stance, Shield Bash otherwise.", body = "#showtooltip\n/cast [stance:3] {6552}; {72}" },
 		{ name = "Taunt", desc = "Taunt, switching to Defensive Stance first if needed.", body = "#showtooltip\n/cast [stance:2] {355}; {71}" },
+		{ name = "Focus Interrupt", desc = "Pummel in Berserker Stance, Shield Bash otherwise, on your focus." .. FOCUS_DESC, focus = true, body = "#showtooltip\n/focus [mod:shift,@mouseover,exists][mod:shift]\n/stopmacro [mod:shift]\n/cast [stance:3,@focus,harm,nodead][stance:3] {6552}; [@focus,harm,nodead][] {72}" },
+		SET_FOCUS,
 	},
 	PALADIN = {
 		{ name = "Holy Strike", desc = "Targets the nearest enemy, starts attacking, Holy Strike.", body = melee(679) },
@@ -46,6 +59,10 @@ M.LIBRARY = {
 		{ name = "Holy Light", desc = "Holy Light on your mouseover or friendly target, otherwise yourself.", body = helpCast(635) },
 		{ name = "Blessing", desc = "Blessing of Might on your mouseover or friendly target, otherwise yourself.", body = helpCast(19740) },
 		{ name = "Stun", desc = "Hammer of Justice on your mouseover, otherwise your target.", body = harmCast(853) },
+		focusDef("Focus Stun", "Hammer of Justice", 853),
+		focusDef("Focus Repent", "Repentance", 20066),
+		focusDef("Focus Turn", "Turn Undead", 2878),
+		SET_FOCUS,
 	},
 	HUNTER = {
 		{ name = "Arcane Shot", desc = "Targets the nearest enemy, sends your pet, starts Auto Shot, Arcane Shot.", body = "#showtooltip\n" .. TARGET .. "\n/petattack\n/cast !{75}\n/cast {3044}" },
@@ -54,6 +71,10 @@ M.LIBRARY = {
 		{ name = "Melee", desc = "Starts melee, Mongoose Bite when it's up, otherwise Raptor Strike.", body = "#showtooltip\n/startattack\n/cast {1495}\n/cast {2973}" },
 		{ name = "Pet", desc = "Revives your pet if dead, calls it if missing, otherwise Mend Pet.", body = "#showtooltip\n/cast [@pet,dead] {982}; [nopet] {883}; {136}" },
 		{ name = "Feign Death", desc = "Stops attacking, calls your pet back, Feign Death.", body = "#showtooltip\n/stopattack\n/petfollow\n/cast {5384}" },
+		focusDef("Focus Scatter", "Scatter Shot", 19503),
+		focusDef("Focus Wyvern", "Wyvern Sting", 19386),
+		focusDef("Focus Scare", "Scare Beast", 1513),
+		SET_FOCUS,
 	},
 	ROGUE = {
 		{ name = "Sinister", desc = "Targets the nearest enemy, starts attacking, Sinister Strike.", body = melee(1752) },
@@ -62,6 +83,11 @@ M.LIBRARY = {
 		{ name = "Sap", desc = "Sap from Stealth, otherwise goes into Stealth.", body = "#showtooltip\n/cast [stealth] {6770}; {1784}" },
 		{ name = "Pick Pocket", desc = "Pick Pocket from Stealth, otherwise goes into Stealth.", body = "#showtooltip\n/cast [stealth] {921}; {1784}" },
 		{ name = "Kick", desc = "Kick your mouseover, otherwise your target.", body = harmCast(1766) },
+		focusDef("Focus Blind", "Blind", 2094),
+		focusDef("Focus Sap", "Sap", 6770),
+		focusDef("Focus Gouge", "Gouge", 1776),
+		focusDef("Focus Kick", "Kick", 1766),
+		SET_FOCUS,
 	},
 	PRIEST = {
 		{ name = "Smite", desc = "Targets the nearest enemy, starts attacking, Smite.", body = nuke(585) },
@@ -71,6 +97,10 @@ M.LIBRARY = {
 		{ name = "Shield", desc = "Power Word: Shield on your mouseover or friendly target, otherwise yourself.", body = helpCast(17) },
 		{ name = "Renew", desc = "Renew on your mouseover or friendly target, otherwise yourself.", body = helpCast(139) },
 		{ name = "Wand", desc = "Targets the nearest enemy and starts your wand (won't switch it off).", body = "#showtooltip\n" .. TARGET .. "\n/cast !{5019}" },
+		focusDef("Focus Shackle", "Shackle Undead", 9484),
+		focusDef("Focus Silence", "Silence", 15487, true),
+		focusDef("Focus Dispel", "Dispel Magic (strips a buff)", 527),
+		SET_FOCUS,
 	},
 	SHAMAN = {
 		{ name = "Lightning Bolt", desc = "Targets the nearest enemy, starts attacking, Lightning Bolt.", body = nuke(403) },
@@ -79,6 +109,9 @@ M.LIBRARY = {
 		{ name = "Interrupt", desc = "Stops your cast and Earth Shocks your mouseover or target.", body = "#showtooltip\n/stopcasting\n/cast " .. HARM .. " {8042}" },
 		{ name = "Heal", desc = "Healing Wave on your mouseover or friendly target, otherwise yourself.", body = helpCast(331) },
 		{ name = "Totems", desc = "Each press drops the next totem: Searing, Strength of Earth, Mana Spring (starts over after combat).", body = "#showtooltip\n/castsequence reset=combat {3599}, {8075}, {5675}" },
+		focusDef("Focus Shock", "Earth Shock (interrupt)", 8042, true),
+		focusDef("Focus Purge", "Purge", 370),
+		SET_FOCUS,
 	},
 	MAGE = {
 		{ name = "Frostbolt", desc = "Targets the nearest enemy, starts attacking, Frostbolt.", body = nuke(116) },
@@ -88,6 +121,9 @@ M.LIBRARY = {
 		{ name = "Polymorph", desc = "Polymorph your mouseover, otherwise your target.", body = harmCast(118) },
 		{ name = "Blink", desc = "Stops your cast and Blinks.", body = "#showtooltip\n/stopcasting\n/cast {1953}" },
 		{ name = "Intellect", desc = "Arcane Intellect on your mouseover or friendly target, otherwise yourself.", body = helpCast(1459) },
+		focusDef("Focus Sheep", "Polymorph", 118),
+		focusDef("Focus Counter", "Counterspell", 2139, true),
+		SET_FOCUS,
 	},
 	WARLOCK = {
 		{ name = "Shadow Bolt", desc = "Targets the nearest enemy, sends your pet, Shadow Bolt.", body = "#showtooltip\n" .. TARGET .. "\n/petattack\n/startattack\n/cast {686}" },
@@ -96,6 +132,11 @@ M.LIBRARY = {
 		{ name = "Agony", desc = "Your Agony curse on your mouseover, otherwise your target.", body = "#showtooltip\n" .. TARGET .. "\n/cast " .. HARM .. " {980}" },
 		{ name = "Fear", desc = "Fear your mouseover, otherwise your target.", body = harmCast(5782) },
 		{ name = "Drain Soul", desc = "Drain Soul your mouseover, otherwise your target.", body = harmCast(1120) },
+		focusDef("Focus Fear", "Fear", 5782),
+		focusDef("Focus Banish", "Banish", 710),
+		focusDef("Focus Seduce", "Your Succubus' Seduction", 6358),
+		focusDef("Focus Coil", "Death Coil", 6789),
+		SET_FOCUS,
 	},
 	DRUID = {
 		{ name = "Wrath", desc = "Targets the nearest enemy, starts attacking, Wrath.", body = nuke(5176) },
@@ -105,6 +146,10 @@ M.LIBRARY = {
 		{ name = "Pounce", desc = "Pounce from Prowl, otherwise goes into Prowl.", body = "#showtooltip\n/cast [stealth] {9005}; {5215}" },
 		{ name = "Rejuv Me", desc = "Leaves your form and casts Rejuvenation on your mouseover or friendly target, otherwise yourself.", body = "#showtooltip\n/cancelform\n/cast " .. HELP .. " {774}" },
 		{ name = "Roots", desc = "Entangling Roots on your mouseover, otherwise your target.", body = harmCast(339) },
+		focusDef("Focus Hibernate", "Hibernate", 2637),
+		focusDef("Focus Roots", "Entangling Roots", 339),
+		focusDef("Focus Bash", "Bash (Bear Form)", 5211),
+		SET_FOCUS,
 	},
 }
 
@@ -226,6 +271,56 @@ function M.Make(def, pickup)
 	ns.db.macrosMade[def.name] = true
 	if pickup and PickupMacro then
 		pcall(PickupMacro, idx)
+	end
+	return true
+end
+
+-- Open Blizzard's macro window on a macro, so you can see (and change) what it's made of.
+function M.OpenInBlizzard(name)
+	local idx = macroIndex(name)
+	if idx <= 0 then
+		return false
+	end
+	if type(MacroFrame) ~= "table" then
+		if type(ShowMacroFrame) == "function" then
+			pcall(ShowMacroFrame)
+		else
+			local load = (C_AddOns and C_AddOns.LoadAddOn) or LoadAddOn
+			if load then
+				pcall(load, "Blizzard_MacroUI")
+			end
+		end
+	end
+	local f = MacroFrame
+	if type(f) ~= "table" or not f.IsShown then
+		return false
+	end
+	if not f:IsShown() then
+		if ShowUIPanel then
+			pcall(ShowUIPanel, f)
+		else
+			f:Show()
+		end
+	end
+	local maxAccount = MAX_ACCOUNT_MACROS or 120
+	local tab = idx > maxAccount and 2 or 1
+	local rel = idx > maxAccount and idx - maxAccount or idx
+	-- newer windows: ChangeTab/SelectMacro; older: the tab buttons and MacroFrame_SelectMacro
+	if f.ChangeTab then
+		pcall(f.ChangeTab, f, tab)
+	else
+		local tabBtn = _G["MacroFrameTab" .. tab]
+		if tabBtn and tabBtn.Click then
+			pcall(tabBtn.Click, tabBtn)
+		end
+	end
+	if f.SelectMacro then
+		pcall(f.SelectMacro, f, rel)
+	elseif MacroFrame_SelectMacro then
+		pcall(MacroFrame_SelectMacro, rel)
+		if MacroFrame_Update then
+			pcall(MacroFrame_Update)
+		end
 	end
 	return true
 end
@@ -442,8 +537,9 @@ function M.ShowClass(token)
 		local state = M.State(def)
 		setLabel(row.btn, ns.T(state == "made" and "MACRO_UPDATE" or state == "taken" and "MACRO_REPLACE" or "MACRO_MAKE"))
 		row.btn:SetScript("OnClick", function()
-			if M.Make(def, true) then
+			if M.Make(def) then
 				say(ns.T("MACRO_MADE"):format(def.name))
+				M.OpenInBlizzard(def.name)
 			end
 			M.ShowClass(token)
 		end)

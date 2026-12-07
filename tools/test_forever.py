@@ -583,6 +583,17 @@ step("class macros", function()
 	local bolt = ns.Macros.ForClass("SHAMAN")[1]
 	local body = ns.Macros.Body(bolt)
 	assert(body:find("#showtooltip") and body:find("/startattack") and body:find("/cast " .. ns.API.SpellName(403), 1, true), "Lightning Bolt macro: " .. body)
+	-- focus macros: Focus Sheep and Focus Blind, Shift sets focus, falls back to target
+	local function find(token, name) for _, d in ipairs(ns.Macros.ForClass(token)) do if d.name == name then return d end end end
+	for _, fx in ipairs({ { "MAGE", "Focus Sheep", 118 }, { "ROGUE", "Focus Blind", 2094 }, { "WARLOCK", "Focus Fear", 5782 } }) do
+		local d = assert(find(fx[1], fx[2]), "has " .. fx[2])
+		local b = ns.Macros.Body(d)
+		assert(b:find("/focus [mod:shift", 1, true) and b:find("/stopmacro [mod:shift]", 1, true), fx[2] .. ": shift sets focus")
+		assert(b:find("/cast [@focus,harm,nodead][] " .. ns.API.SpellName(fx[3]), 1, true), fx[2] .. ": casts on focus, else target: " .. b)
+	end
+	for _, token in ipairs({ "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }) do
+		assert(find(token, "Set Focus"), token .. " has Set Focus")
+	end
 	-- make one: per character by default, then Update
 	COMBAT = false
 	assert(ns.Macros.Make(bolt), "made the Lightning Bolt macro")
@@ -604,6 +615,26 @@ step("class macros", function()
 	local row = _G.RCRotationsMacroList.rows[1]
 	row.scripts.OnDragStart(row)
 	assert(picked and macros[picked] and macros[picked].name == row.def.name, "drag a macro onto your bars")
+	-- clicking Make opens the game's macro window on that macro (character tab for character macros)
+	local opened = {}
+	MAX_ACCOUNT_MACROS = 120
+	ShowMacroFrame = function()
+		MacroFrame = { shown = true, IsShown = function(self) return self.shown end, Show = function(self) self.shown = true end,
+			ChangeTab = function(self, t) opened.tab = t end, SelectMacro = function(self, i) opened.sel = i end }
+	end
+	local realCreate = CreateMacro
+	CreateMacro = function(n, icon, body, perChar) macros[#macros + 1] = { name = n, body = body, char = perChar } return perChar and 120 + #macros or #macros end
+	local realIndex = GetMacroIndexByName
+	GetMacroIndexByName = function(n) for i, m in ipairs(macros) do if m.name == n then return m.char and 120 + i or i end end return 0 end
+	local row2 = _G.RCRotationsMacroList.rows[2]
+	picked = nil
+	row2.btn.scripts.OnClick(row2.btn)
+	local made = GetMacroIndexByName(row2.def.name)
+	assert(made > 120, "made as a character macro")
+	assert(MacroFrame and MacroFrame.shown, "Make opens the macro window")
+	assert(opened.tab == 2 and opened.sel == made - 120, ("macro window on the character tab, this macro selected (%s, %s)"):format(tostring(opened.tab), tostring(opened.sel)))
+	assert(not picked, "Make doesn't stick the macro on your cursor")
+	CreateMacro, GetMacroIndexByName, MacroFrame, ShowMacroFrame = realCreate, realIndex, nil, nil
 	cw:Hide(); _G.RCRotationsMacroList:Hide()
 end)
 step("what's new: Discord feedback button", function()

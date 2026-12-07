@@ -1438,8 +1438,8 @@ local function ensureOptions()
 		{ key = "rotation", label = "TAB_ROTATION" },
 		{ key = "def", label = "TAB_DEFENSE" },
 		{ key = "extra", label = "TAB_EXTRA" },
-		{ key = "info", label = "TAB_INFO" },
 		{ key = "macros", label = "TAB_MACROS", window = true },
+		{ key = "info", label = "TAB_INFO" },
 	}
 	for i, def in ipairs(navDefs) do
 		local btn = CreateFrame("Button", nil, nav)

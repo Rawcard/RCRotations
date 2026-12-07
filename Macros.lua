@@ -39,16 +39,10 @@ local FOCUS_DESC = " Alt-click to make your target (or mouseover) your focus; wi
 local function focusDef(name, what, id, stop)
 	return { name = name, desc = what .. " on your focus." .. FOCUS_DESC, body = focusCast(id, stop), focus = true }
 end
-local SET_FOCUS = { name = "Set Focus", desc = "Makes your mouseover (or target) your focus. Ctrl-click clears it.", body = "/clearfocus [mod:ctrl]\n/stopmacro [mod:ctrl]\n/focus [@mouseover,exists,nodead][]", focus = true }
--- macros adapted from classicwowforever.com (CC BY 4.0: free to reuse with credit and a link).
--- Their Shift buttons use Alt here: Forever's Focus Cast Key is Shift and wins over [mod:shift].
+-- Macros from classicwowforever.com/macros (CC BY 4.0: free to reuse with credit and a link),
+-- in MacrosCWF.lua, one section per spec and PvP. RCRotations' own picks are the first section.
 local CWF = "classicwowforever.com"
-local function cwf(def)
-	def.source = CWF
-	return def
-end
-SET_FOCUS.source = CWF
-local HELPALT = "[mod:alt,@mouseover,help,nodead][mod:alt,help,nodead][mod:alt,@player]"
+M.MINE = "Popular"
 
 -- name (16 letters at most), what it does, body
 M.LIBRARY = {
@@ -61,7 +55,6 @@ M.LIBRARY = {
 		{ name = "Interrupt", desc = "Pummel in Berserker Stance, Shield Bash otherwise.", body = "#showtooltip\n/cast [stance:3] {6552}; {72}" },
 		{ name = "Taunt", desc = "Taunt, switching to Defensive Stance first if needed.", body = "#showtooltip\n/cast [stance:2] {355}; {71}" },
 		{ name = "Focus Interrupt", desc = "Pummel in Berserker Stance, Shield Bash otherwise, on your focus." .. FOCUS_DESC, focus = true, body = "#showtooltip\n/focus [mod:alt,@mouseover,exists][mod:alt]\n/stopmacro [mod:alt]\n/cast [stance:3,@focus,harm,nodead][stance:3] {6552}; [@focus,harm,nodead][] {72}" },
-		SET_FOCUS,
 	},
 	PALADIN = {
 		{ name = "Holy Strike", desc = "Targets the nearest enemy, starts attacking, Holy Strike.", body = melee(679) },
@@ -73,7 +66,6 @@ M.LIBRARY = {
 		focusDef("Focus Stun", "Hammer of Justice", 853),
 		focusDef("Focus Repent", "Repentance", 20066),
 		focusDef("Focus Turn", "Turn Undead", 2878),
-		SET_FOCUS,
 	},
 	HUNTER = {
 		{ name = "Arcane Shot", desc = "Targets the nearest enemy, sends your pet, starts Auto Shot, Arcane Shot.", body = "#showtooltip\n" .. TARGET .. "\n/petattack\n/cast !{75}\n/cast {3044}" },
@@ -85,7 +77,6 @@ M.LIBRARY = {
 		focusDef("Focus Scatter", "Scatter Shot", 19503),
 		focusDef("Focus Wyvern", "Wyvern Sting", 19386),
 		focusDef("Focus Scare", "Scare Beast", 1513),
-		SET_FOCUS,
 	},
 	ROGUE = {
 		{ name = "Sinister", desc = "Targets the nearest enemy, starts attacking, Sinister Strike.", body = melee(1752) },
@@ -98,7 +89,6 @@ M.LIBRARY = {
 		focusDef("Focus Sap", "Sap", 6770),
 		focusDef("Focus Gouge", "Gouge", 1776),
 		focusDef("Focus Kick", "Kick", 1766),
-		SET_FOCUS,
 	},
 	PRIEST = {
 		{ name = "Smite", desc = "Targets the nearest enemy, starts attacking, Smite.", body = nuke(585) },
@@ -111,7 +101,6 @@ M.LIBRARY = {
 		focusDef("Focus Shackle", "Shackle Undead", 9484),
 		focusDef("Focus Silence", "Silence", 15487, true),
 		focusDef("Focus Dispel", "Dispel Magic (strips a buff)", 527),
-		SET_FOCUS,
 	},
 	SHAMAN = {
 		{ name = "Lightning Bolt", desc = "Targets the nearest enemy, starts attacking, Lightning Bolt.", body = nuke(403) },
@@ -122,7 +111,6 @@ M.LIBRARY = {
 		{ name = "Totems", desc = "Each press drops the next totem: Searing, Strength of Earth, Mana Spring (starts over after combat).", body = "#showtooltip\n/castsequence reset=combat {3599}, {8075}, {5675}" },
 		focusDef("Focus Shock", "Earth Shock (interrupt)", 8042, true),
 		focusDef("Focus Purge", "Purge", 370),
-		SET_FOCUS,
 	},
 	MAGE = {
 		{ name = "Frostbolt", desc = "Targets the nearest enemy, starts attacking, Frostbolt.", body = nuke(116) },
@@ -134,7 +122,6 @@ M.LIBRARY = {
 		{ name = "Intellect", desc = "Arcane Intellect on your mouseover or friendly target, otherwise yourself.", body = helpCast(1459) },
 		focusDef("Focus Sheep", "Polymorph", 118),
 		focusDef("Focus Counter", "Counterspell", 2139, true),
-		SET_FOCUS,
 	},
 	WARLOCK = {
 		{ name = "Shadow Bolt", desc = "Targets the nearest enemy, sends your pet, Shadow Bolt.", body = "#showtooltip\n" .. TARGET .. "\n/petattack\n/startattack\n/cast {686}" },
@@ -147,7 +134,6 @@ M.LIBRARY = {
 		focusDef("Focus Banish", "Banish", 710),
 		focusDef("Focus Seduce", "Your Succubus' Seduction", 6358),
 		focusDef("Focus Coil", "Death Coil", 6789),
-		SET_FOCUS,
 	},
 	DRUID = {
 		{ name = "Wrath", desc = "Targets the nearest enemy, starts attacking, Wrath.", body = nuke(5176) },
@@ -160,19 +146,6 @@ M.LIBRARY = {
 		focusDef("Focus Hibernate", "Hibernate", 2637),
 		focusDef("Focus Roots", "Entangling Roots", 339),
 		focusDef("Focus Bash", "Bash (Bear Form)", 5211),
-		cwf({ name = "Rebirth", desc = "Rebirth the dead friendly under your cursor, or your dead target.", body = "#showtooltip\n/cast [@mouseover,help,dead][help,dead][] {20484}" }),
-		cwf({ name = "Rebirth/Revive", desc = "Rebirth the dead player under your cursor or your target in combat, Revive them out of combat.", body = "#showtooltip [combat] {20484}; {Revive}\n/cast [@mouseover,help,dead,combat][help,dead,combat] {20484}\n/cast [@mouseover,help,dead,nocombat][help,dead,nocombat] {Revive}" }),
-		cwf({ name = "Remove Curse", desc = "Remove Curse on your mouseover, your friendly target, or yourself.", body = helpCast(2782) }),
-		cwf({ name = "Cure Poison", desc = "Leaves your form and cures a poison on your mouseover, target or yourself; hold Alt for Abolish Poison.", body = "#showtooltip {8946}\n/cancelform\n/cast " .. HELPALT .. " {2893}; " .. HELP .. " {8946}" }),
-		cwf({ name = "Innervate", desc = "Leaves your form and Innervates your mouseover, friendly target, or yourself.", body = "#showtooltip\n/cancelform\n/cast " .. HELP .. " {29166}" }),
-		cwf({ name = "Wild / Thorns", desc = "Leaves your form; Mark of the Wild on your mouseover, target or yourself, hold Alt for Thorns.", body = "#showtooltip [mod:alt] {467}; {1126}\n/cancelform\n/cast " .. HELPALT .. " {467}; " .. HELP .. " {1126}" }),
-		cwf({ name = "Wild / Gift", desc = "Leaves your form; Mark of the Wild on your mouseover, target or yourself, hold Ctrl for Gift of the Wild on the whole group.", body = "#showtooltip [mod:ctrl] {21849}; {1126}\n/cancelform\n/cast [mod:ctrl] {21849}; " .. HELP .. " {1126}" }),
-		cwf({ name = "Cat / Bear", desc = "Dismounts and goes into Cat Form; hold Alt for Bear Form.", body = "#showtooltip [mod:alt] {5487}; {768}\n/dismount\n/cast [mod:alt] {5487}; {768}" }),
-		cwf({ name = "Travel Form", desc = "Aquatic Form when swimming, Travel Form outdoors, Cat Form anywhere else; dismounts first.", body = "#showtooltip\n/dismount\n/cast [swimming] {1066}; [outdoors] {783}; {768}" }),
-		cwf({ name = "Heal Any Form", desc = "Leaves your form and Healing Touches your mouseover or yourself; hold Alt for Regrowth.", body = "#showtooltip {5185}\n/cancelform\n/cast [mod:alt,@mouseover,help,nodead][mod:alt,@player] {8936}; [@mouseover,help,nodead][@player] {5185}" }),
-		cwf({ name = "Drop Form", desc = "Stops your cast, leaves your form and dismounts in one press.", body = "/stopcasting\n/cancelform\n/dismount" }),
-		cwf({ name = "Barkskin", desc = "Barkskin in any form; hold Alt for Nature's Grasp.", body = "#showtooltip [mod:alt] {16689}; {22812}\n/cast [mod:alt] {16689}; {22812}" }),
-		SET_FOCUS,
 	},
 }
 
@@ -242,9 +215,49 @@ function M.Unlearned(def)
 	return out
 end
 
-function M.ForClass(token)
+local function siteDefs(token)
+	local list = ns.MacrosCWF and ns.MacrosCWF[token]
+	if list and not list.sourced then
+		for _, def in ipairs(list) do
+			def.source = CWF
+		end
+		list.sourced = true
+	end
+	return list or {}
+end
+
+-- The class's sections: RCRotations' picks, then the site's (Class-wide, each spec, then PvP)
+function M.Sections(token)
 	token = token or (ns.ClassToken and ns.ClassToken())
-	return M.LIBRARY[token] or {}
+	local out, seen = { M.MINE }, { [M.MINE] = true }
+	for _, def in ipairs(siteDefs(token)) do
+		if not seen[def.s] then
+			seen[def.s] = true
+			out[#out + 1] = def.s
+		end
+	end
+	return out
+end
+
+-- A class's macros: one section, or all of them
+function M.ForClass(token, section)
+	token = token or (ns.ClassToken and ns.ClassToken())
+	local mine = M.LIBRARY[token] or {}
+	if section == M.MINE then
+		return mine
+	end
+	local out = {}
+	if not section then
+		for _, def in ipairs(mine) do
+			out[#out + 1] = def
+		end
+	end
+	for _, def in ipairs(siteDefs(token)) do
+		if not section or def.s == section then
+			out[#out + 1] = def
+		end
+	end
+	return out
 end
 
 local function macroIndex(name)
@@ -371,9 +384,9 @@ function M.OpenInBlizzard(name)
 end
 
 -- Make every macro for your class (your own macros with the same names are left alone)
-function M.MakeAll(token)
+function M.MakeAll(token, section)
 	local made = 0
-	for _, def in ipairs(M.ForClass(token)) do
+	for _, def in ipairs(M.ForClass(token, section)) do
 		if M.State(def) ~= "taken" and M.Make(def) then
 			made = made + 1
 		end
@@ -488,6 +501,8 @@ function M.ShowClasses()
 	return classesWin
 end
 
+local ROWS_TOP = 142 -- under the hint and the two rows of section buttons
+
 local function rowAt(f, i)
 	local row = f.rows[i]
 	if row then
@@ -495,7 +510,7 @@ local function rowAt(f, i)
 	end
 	row = CreateFrame("Frame", nil, f)
 	row:SetHeight(44)
-	row:SetPoint("TOPLEFT", f, "TOPLEFT", 16, -72 - (i - 1) * 48)
+	row:SetPoint("TOPLEFT", f, "TOPLEFT", 16, -ROWS_TOP - (i - 1) * 48)
 	row:SetPoint("RIGHT", f, "RIGHT", -16, 0)
 	row:EnableMouse(true)
 	row.name = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -523,7 +538,10 @@ local function rowAt(f, i)
 			return
 		end
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-		GameTooltip:AddLine(self.def.name, GOLD[1], GOLD[2], GOLD[3])
+		GameTooltip:AddLine(self.def.title or self.def.name, GOLD[1], GOLD[2], GOLD[3])
+		if self.def.title then
+			GameTooltip:AddLine(ns.T("MACRO_NAME"):format(self.def.name), 0.7, 0.7, 0.7)
+		end
 		local body = M.Body(self.def)
 		for line in ((body or "") .. "\n"):gmatch("(.-)\n") do
 			GameTooltip:AddLine(line, 0.9, 0.9, 0.9)
@@ -554,9 +572,13 @@ local function buildList()
 	f.all = button(f, 150, 26, ns.T("MACRO_MAKE_ALL"))
 	f.all:SetPoint("BOTTOMRIGHT", -14, 14)
 	f.all:SetScript("OnClick", function()
-		M.MakeAll(f.token)
-		M.ShowClass(f.token)
+		M.MakeAll(f.token, f.section)
+		M.ShowClass(f.token, true)
 	end)
+	-- section buttons: PvE sections on the first line, PvP ones on the second
+	f.tabs = {}
+	f.sectionOf = {} -- the section you last looked at, per class
+	f.offsetOf = {}
 	f.slots = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 	f.slots:SetPoint("BOTTOMLEFT", 16, 22)
 	-- more macros than fit: scroll with the mouse wheel
@@ -584,28 +606,98 @@ function M.Scroll(n)
 	if not (f and f.token) then
 		return
 	end
-	local total = #M.ForClass(f.token)
+	local total = #M.ForClass(f.token, f.section)
 	local top = math.max(0, total - M.VISIBLE)
 	f.offset = math.max(0, math.min(top, (f.offset or 0) + n * 3))
+	f.offsetOf[f.token .. "/" .. f.section] = f.offset
 	M.ShowClass(f.token, true)
 end
 
-function M.ShowClass(token, keepScroll)
+local function sectionLabel(sec)
+	if sec == M.MINE then
+		return ns.T("MACRO_SECTION_MINE")
+	end
+	return sec
+end
+
+-- Lay out the section buttons: PvE on the first line, PvP on the second
+function M.LayoutTabs(f, token, sections)
+	local pve, pvp = {}, {}
+	for _, sec in ipairs(sections) do
+		local list = sec:find("PvP$") and pvp or pve
+		list[#list + 1] = sec
+	end
+	local used = 0
+	for line, list in ipairs({ pve, pvp }) do
+		local w = math.floor((560 - 32 - (#list - 1) * 4) / math.max(1, #list))
+		for i, sec in ipairs(list) do
+			used = used + 1
+			local tab = f.tabs[used]
+			if not tab then
+				tab = button(f, w, 22, "")
+				f.tabs[used] = tab
+			end
+			tab:SetWidth(w)
+			tab:ClearAllPoints()
+			tab:SetPoint("TOPLEFT", f, "TOPLEFT", 16 + (i - 1) * (w + 4), -88 - (line - 1) * 26)
+			tab.section = sec
+			setLabel(tab, sectionLabel(sec))
+			if tab.label and tab.label.SetTextColor then
+				if sec == f.section then
+					tab.label:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
+				else
+					tab.label:SetTextColor(1, 1, 1)
+				end
+			end
+			if tab.LockHighlight then
+				if sec == f.section then
+					tab:LockHighlight()
+				else
+					tab:UnlockHighlight()
+				end
+			end
+			tab:SetScript("OnClick", function(self)
+				M.ShowClass(token, false, self.section)
+			end)
+			tab:Show()
+		end
+	end
+	for i = used + 1, #f.tabs do
+		f.tabs[i]:Hide()
+	end
+end
+
+function M.ShowClass(token, keepScroll, section)
 	token = token or (ns.ClassToken and ns.ClassToken())
 	if not listWin then
 		listWin = buildList()
 	end
 	local f = listWin
-	if f.token ~= token or not keepScroll then
+	local sections = M.Sections(token)
+	section = section or f.sectionOf[token] or M.MINE
+	local known = false
+	for _, sec in ipairs(sections) do
+		known = known or sec == section
+	end
+	if not known then
+		section = M.MINE
+	end
+	f.sectionOf[token] = section
+	local key = token .. "/" .. section
+	if not keepScroll and (f.token ~= token or f.section ~= section) then
+		f.offset = f.offsetOf[key] or 0
+	elseif not keepScroll then
 		f.offset = 0
 	end
-	f.token = token
+	f.token, f.section = token, section
+	f.offsetOf[key] = f.offset
+	M.LayoutTabs(f, token, sections)
 	local mine = token == (ns.ClassToken and ns.ClassToken())
 	local r, g, b = classColor(token)
 	f.title:SetText(ns.T("MACRO_CLASS_TITLE"):format(className(token)))
 	f.title:SetTextColor(r, g, b)
 	f.hint:SetText(mine and ns.T("MACRO_HINT") or ns.T("MACRO_HINT_OTHER"):format(className(token)))
-	local all = M.ForClass(token)
+	local all = M.ForClass(token, section)
 	local defs, credited = {}, false
 	for i = 1, math.min(M.VISIBLE, #all - f.offset) do
 		defs[i] = all[f.offset + i]
@@ -618,10 +710,14 @@ function M.ShowClass(token, keepScroll)
 	for i, def in ipairs(defs) do
 		local row = rowAt(f, i)
 		row.def = def
-		row.name:SetText(def.name)
+		row.name:SetText(def.title or def.name)
 		row.desc:SetText(def.desc)
 		local un = mine and M.Unlearned(def) or {}
-		row.note:SetText(#un > 0 and ns.T("MACRO_TRAIN"):format(table.concat(un, ", ")) or "")
+		local note = #un > 0 and ns.T("MACRO_TRAIN"):format(table.concat(un, ", ")) or ""
+		if def.shift then
+			note = ns.T("MACRO_SHIFT")
+		end
+		row.note:SetText(note)
 		local state = M.State(def)
 		setLabel(row.btn, ns.T(state == "made" and "MACRO_UPDATE" or state == "taken" and "MACRO_REPLACE" or "MACRO_MAKE"))
 		row.btn:SetScript("OnClick", function()
@@ -629,7 +725,7 @@ function M.ShowClass(token, keepScroll)
 				say(ns.T("MACRO_MADE"):format(def.name))
 				M.OpenInBlizzard(def.name)
 			end
-			M.ShowClass(token)
+			M.ShowClass(token, true)
 		end)
 		row:Show()
 	end
@@ -637,7 +733,7 @@ function M.ShowClass(token, keepScroll)
 		f.rows[i]:Hide()
 	end
 	f.slots:SetText(slotText())
-	f:SetHeight(72 + #defs * 48 + 52 + (credited and 16 or 0) + (#all > M.VISIBLE and 16 or 0))
+	f:SetHeight(ROWS_TOP + #defs * 48 + 52 + (credited and 16 or 0) + (#all > M.VISIBLE and 16 or 0))
 	f:Show()
 	if classesWin and classesWin:IsShown() then
 		classesWin.slots:SetText(slotText())

@@ -572,21 +572,37 @@ step("class macros", function()
 		cw.buttons[token].scripts.OnClick(cw.buttons[token])
 		local lw = _G.RCRotationsMacroList
 		assert(lw and lw.shown and lw.token == token, "class button opens its macro list: " .. token)
+		local names = {}
 		for _, def in ipairs(ns.Macros.ForClass(token)) do
 			assert(#def.name <= 16, "macro name too long: " .. def.name)
+			assert(not names[def.name:lower()], token .. ": two macros named " .. def.name)
+			names[def.name:lower()] = true
 			local body, missing = ns.Macros.Body(def)
 			assert(body, ("%s macro %s: spell %s not in the game, or text too long"):format(token, def.name, tostring(missing)))
-			assert(not body:find("Rank"), "no ranks in macros: " .. def.name)
-			-- Forever's Focus Cast Key is Shift and wins over [mod:shift]
-			assert(not body:find("mod:shift", 1, true), "no Shift in macros (Forever's Focus Cast Key): " .. def.name)
+			-- RCRotations' own: no ranks (the site's PvP ones use rank 1 on purpose)
+			assert(def.source or not body:find("Rank"), "no ranks in macros: " .. def.name)
+			-- Forever's Focus Cast Key is Shift and wins over [mod:shift]; the few that need Shift say so
+			assert(def.shift or not body:find("mod:shift", 1, true), "no Shift in macros (Forever's Focus Cast Key): " .. def.name)
+			assert(def.source or #ns.Macros.ForClass(token, ns.Macros.MINE) > 0, "picks")
 		end
+		-- sections: picks, Class-wide, specs, PvP; each section's button shows that section
+		local secs = ns.Macros.Sections(token)
+		assert(secs[1] == ns.Macros.MINE and secs[2] == "Class-wide" and #secs == 9, token .. " sections: " .. table.concat(secs, ", "))
+		local all = #ns.Macros.ForClass(token, ns.Macros.MINE)
+		for i = 2, #secs do all = all + #ns.Macros.ForClass(token, secs[i]) end
+		assert(all == #ns.Macros.ForClass(token), token .. ": sections cover every macro")
+		local tab
+		for _, t in ipairs(lw.tabs) do if t:IsShown() and t.section == secs[4] then tab = t end end
+		assert(tab, token .. ": a button for " .. secs[4])
+		tab.scripts.OnClick(tab)
+		assert(lw.section == secs[4] and lw.rows[1].def == ns.Macros.ForClass(token, secs[4])[1], token .. ": section button shows " .. secs[4])
 	end
 	-- Rob's caster macro
-	local bolt = ns.Macros.ForClass("SHAMAN")[1]
+	local bolt = ns.Macros.ForClass("SHAMAN", ns.Macros.MINE)[1]
 	local body = ns.Macros.Body(bolt)
 	assert(body:find("#showtooltip") and body:find("/startattack") and body:find("/cast " .. ns.API.SpellName(403), 1, true), "Lightning Bolt macro: " .. body)
 	-- focus macros: Focus Sheep and Focus Blind, Shift sets focus, falls back to target
-	local function find(token, name) for _, d in ipairs(ns.Macros.ForClass(token)) do if d.name == name then return d end end end
+	local function find(token, name) for _, d in ipairs(ns.Macros.ForClass(token)) do if d.name == name or d.title == name then return d end end end
 	for _, fx in ipairs({ { "MAGE", "Focus Sheep", 118 }, { "ROGUE", "Focus Blind", 2094 }, { "WARLOCK", "Focus Fear", 5782 } }) do
 		local d = assert(find(fx[1], fx[2]), "has " .. fx[2])
 		local b = ns.Macros.Body(d)
@@ -594,25 +610,35 @@ step("class macros", function()
 		assert(b:find("/cast [@focus,harm,nodead][] " .. ns.API.SpellName(fx[3]), 1, true), fx[2] .. ": casts on focus, else target: " .. b)
 	end
 	for _, token in ipairs({ "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }) do
-		assert(find(token, "Set Focus"), token .. " has Set Focus")
+		local sf = assert(find(token, "Set your focus, Ctrl to clear it"), token .. " has Set Focus")
+		assert(sf.s == "Class-wide" and sf.source == "classicwowforever.com", token .. ": Set Focus is the site's, credited")
 	end
-	-- druid macros from classicwowforever.com: credited, Revive by name, list scrolls
-	local rr = assert(find("DRUID", "Rebirth/Revive"), "Rebirth/Revive macro")
-	assert(rr.source == "classicwowforever.com", "credited to classicwowforever.com")
-	local rb = ns.Macros.Body(rr)
-	assert(rb:find("Revive", 1, true) and not rb:find("{", 1, true), "Revive written by name: " .. rb)
-	local dl = ns.Macros.ShowClass("DRUID")
-	local total = #ns.Macros.ForClass("DRUID")
+	-- the site's 730 macros, every spec and PvP: druid Feral has Powershift, mage has Polymorph your focus
+	local n = 0
+	for _, list in pairs(ns.MacrosCWF) do n = n + #list end
+	assert(n == 730, "all 730 macros from classicwowforever.com (" .. n .. ")")
+	assert(find("DRUID", "Powershift into Cat Form").s == "Feral", "Feral macros under Feral")
+	assert(find("MAGE", "Polymorph your focus").source, "mage focus sheep from the site")
+	-- spells written by name ({Revive}) still work
+	local rb = ns.Macros.Body({ name = "x", body = "/cast {Revive}" })
+	assert(rb == "/cast Revive", "spell by name: " .. tostring(rb))
+	local dl = ns.Macros.ShowClass("DRUID", false, "Class-wide")
+	local total = #ns.Macros.ForClass("DRUID", "Class-wide")
 	assert(total > ns.Macros.VISIBLE, "druid has more macros than fit")
 	assert(dl.credit:GetText() ~= "", "credit line shown")
 	local shown = 0
 	for _, r in ipairs(dl.rows) do if r:IsShown() then shown = shown + 1 end end
 	assert(shown == ns.Macros.VISIBLE, "10 rows at a time (" .. shown .. ")")
 	dl.scripts.OnMouseWheel(dl, -1)
-	assert(dl.offset == 3 and dl.rows[1].def == ns.Macros.ForClass("DRUID")[4], "mouse wheel scrolls")
+	assert(dl.offset == 3 and dl.rows[1].def == ns.Macros.ForClass("DRUID", "Class-wide")[4], "mouse wheel scrolls")
 	for _ = 1, 20 do dl.scripts.OnMouseWheel(dl, -1) end
-	assert(dl.rows[1].def == ns.Macros.ForClass("DRUID")[total - ns.Macros.VISIBLE + 1], "scrolls to the last macro, no further")
-	ns.Macros.ShowClass("MAGE")
+	assert(dl.rows[1].def == ns.Macros.ForClass("DRUID", "Class-wide")[total - ns.Macros.VISIBLE + 1], "scrolls to the last macro, no further")
+	-- a macro that needs Shift says so
+	ns.Macros.ShowClass("DRUID", false, "Restoration")
+	local shiftRow
+	for _, r in ipairs(dl.rows) do if r:IsShown() and r.def.shift then shiftRow = r end end
+	assert(shiftRow and shiftRow.note:GetText() == ns.T("MACRO_SHIFT"), "Shift macro has a note")
+	ns.Macros.ShowClass("MAGE", false, ns.Macros.MINE)
 	assert(dl.offset == 0, "another class starts at the top")
 	-- make one: per character by default, then Update
 	COMBAT = false
@@ -623,15 +649,15 @@ step("class macros", function()
 	-- one of your own with the same name: Replace, and Make all leaves it alone
 	macros[#macros + 1] = { name = "Heal", body = "mine" }
 	local before = #macros
-	ns.Macros.MakeAll("SHAMAN")
-	assert(#macros == before + #ns.Macros.ForClass("SHAMAN") - 2, "Make all made the rest, left your Heal alone")
+	ns.Macros.MakeAll("SHAMAN", ns.Macros.MINE)
+	assert(#macros == before + #ns.Macros.ForClass("SHAMAN", ns.Macros.MINE) - 2, "Make all made the rest, left your Heal alone")
 	assert(macros[before].body == "mine", "your own Heal macro untouched")
 	ns.db.macrosMade = nil
 	assert(ns.Macros.State(bolt) == "taken", "a macro of yours: Replace")
 	-- dragging a row makes the macro and picks it up
 	local picked
 	PickupMacro = function(i) picked = i end
-	ns.Macros.ShowClass("MAGE")
+	ns.Macros.ShowClass("MAGE", false, ns.Macros.MINE)
 	local row = _G.RCRotationsMacroList.rows[1]
 	row.scripts.OnDragStart(row)
 	assert(picked and macros[picked] and macros[picked].name == row.def.name, "drag a macro onto your bars")

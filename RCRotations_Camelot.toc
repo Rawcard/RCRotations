@@ -26,6 +26,7 @@ APL.lua
 Share.lua
 UI.lua
 Options.lua
+MacrosCWF.lua
 Macros.lua
 Glow.lua
 Rotations.lua

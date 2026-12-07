@@ -1039,6 +1039,13 @@ local function groupOf(spellID)
 end
 
 local function fallbackSeconds(spellID)
+	-- WoW Forever's own cooldowns from its game files (plus later hotfixes) come first:
+	-- the hand-made list below predates them and has some Classic numbers
+	local forever = ns.FOREVER_COOLDOWNS
+	local castName = ns.API.SpellName(spellID)
+	if forever and type(castName) == "string" and forever[castName] then
+		return forever[castName]
+	end
 	local map = ns.COOLDOWNS
 	if map and map[spellID] then
 		return map[spellID]
@@ -1391,6 +1398,43 @@ function ns.API.TwistReady(spellID)
 	return false
 end
 
+-- Cooldowns one spell puts on others (WoW Forever, December 4 2026): Strider
+-- Kick puts Aimed Shot and Multi-Shot on an 8 s cooldown; either of those puts
+-- Strider Kick on 6 s. Never shortens a cooldown already running.
+local SHARED_CASTS = {
+	[1317257] = { [19434] = 8, [2643] = 8 }, -- Strider Kick -> Aimed Shot, Multi-Shot
+	[19434] = { [1317257] = 6 }, -- Aimed Shot -> Strider Kick
+	[2643] = { [1317257] = 6 }, -- Multi-Shot -> Strider Kick
+}
+local sharedByName
+local function markShared(spellID)
+	if ns.GAME ~= "forever" then
+		return
+	end
+	if not sharedByName then
+		sharedByName = {}
+		for id, others in pairs(SHARED_CASTS) do
+			local k = cdKey(id)
+			if k then
+				sharedByName[k] = others
+			end
+		end
+	end
+	local others = SHARED_CASTS[spellID] or sharedByName[cdKey(spellID) or ""]
+	if not others then
+		return
+	end
+	local now = GetTime()
+	for id, sec in pairs(others) do
+		local exp = now + sec
+		for _, k in ipairs({ cdKey(id), "id:" .. tostring(id) }) do
+			if k and (cdUntil[k] or 0) < exp then
+				cdUntil[k] = exp
+			end
+		end
+	end
+end
+
 function ns.API.NoteSpellCast(spellID)
 	ns.API.lastCastAt = GetTime()
 	if spellID == nil or (issecretvalue and issecretvalue(spellID)) then
@@ -1406,6 +1450,7 @@ function ns.API.NoteSpellCast(spellID)
 		seconds = fallbackSeconds(spellID)
 	end
 	markCooldown(spellID, seconds)
+	pcall(markShared, spellID)
 	local hold = ns.API.HoldSeconds(spellID)
 	if hold and hold > 0 then
 		ns.API.NoteSpellHold(spellID, hold)

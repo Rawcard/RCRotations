@@ -117,7 +117,7 @@ ns.FOREVER_COOLDOWNS = {
 	["Last Stand"] = 180,
 	["Lay on Hands"] = 1200,
 	["Light's Vigil"] = 6,
-	["Lightning Mastery"] = 180,
+	["Lightning Mastery"] = 120,
 	["Lightwell"] = 600,
 	["Mana Tide Totem"] = 300,
 	["Mind Blast"] = 8,
@@ -204,6 +204,7 @@ ns.FOREVER_COOLDOWNS = {
 	["Victory Rush"] = 30,
 	["Viper Sting"] = 15,
 	["Voice of Truth"] = 180,
+	["Volley"] = 30,
 	["Whirlwind"] = 10,
 	["Wild Growth"] = 6,
 }

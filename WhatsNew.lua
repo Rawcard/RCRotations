@@ -100,6 +100,8 @@ local function panel(name, w, h, title)
 	return f
 end
 
+ns.Panel = panel
+
 -- ------------------------------------------------------------ copy dialog
 local copy
 function ns.ShowCopyLink(url, titleText)

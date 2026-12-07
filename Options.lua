@@ -1438,6 +1438,7 @@ local function ensureOptions()
 		{ key = "rotation", label = "TAB_ROTATION" },
 		{ key = "def", label = "TAB_DEFENSE" },
 		{ key = "extra", label = "TAB_EXTRA" },
+		{ key = "macros", label = "TAB_MACROS", window = true },
 		{ key = "info", label = "TAB_INFO" },
 	}
 	for i, def in ipairs(navDefs) do
@@ -1453,7 +1454,15 @@ local function ensureOptions()
 		btn.text = text
 		btn.labelKey = def.label
 		btn.tabKey = def.key
+		btn.window = def.window
 		btn:SetScript("OnClick", function(self)
+			-- Class Macros opens its own window beside the options
+			if self.window then
+				if ns.Macros and ns.Macros.ShowClasses then
+					ns.Macros.ShowClasses()
+				end
+				return
+			end
 			frame.ShowTab(self.tabKey)
 			if self.tabKey ~= "general" then
 				ns.RefreshOptions()

@@ -894,7 +894,9 @@ local sentTo, sentCount = {}, 0
 local function castOnSomeoneElse(guid)
 	local who = guid and sentTo[guid]
 	sentTo[guid or ""] = nil
-	if type(who) ~= "string" or who == "" or (issecretvalue and issecretvalue(who)) then
+	-- hidden first: comparing a hidden name (WoW Forever in combat) is an error,
+	-- and that error stopped every cast from being noted in 1.5.36-1.5.37
+	if (issecretvalue and issecretvalue(who)) or type(who) ~= "string" or who == "" then
 		return false
 	end
 	local okN, me = pcall(UnitName, "player")
@@ -1050,7 +1052,9 @@ frame:SetScript("OnEvent", function(_, event, unit, castGUID, spellID)
 				wipe(sentTo)
 				sentCount = 0
 			end
-			sentTo[guid] = target
+			if not (issecretvalue and issecretvalue(target)) then
+				sentTo[guid] = target
+			end
 		end
 	elseif event == "UNIT_SPELLCAST_START" then
 		if unit == "player" and UnitCastingInfo then

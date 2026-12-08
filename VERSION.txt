@@ -6,9 +6,12 @@
   reminders wait instead of trusting the visible ones.
 - Paladin with no enemy targeted: the icon shows what you'll press first (Judgement with a
   seal up, the seal without one) instead of going blank.
-- Casts: each thing the addon notes about a cast (cooldowns, seals, buffs...) runs on its
-  own, so one that errors can't stop the rest. A seal twist that never swapped to
-  Righteousness (Judgement always "ready") is the kind of thing this caused.
+- Fixed: in combat, none of your casts were being noted since 1.5.36 (a check of who a
+  buff went to tripped over the target name WoW Forever hides). So Judgement always looked
+  ready and the seal twist never swapped to Righteousness, Retribution Aura and other buffs
+  came back as missing, and cooldowns weren't counted. Each thing the addon notes about a
+  cast now also runs on its own, so one error can't stop the rest again (/rcr casts shows
+  any that happen).
 - /rcr why on a seal twist rotation shows what the swap to Righteousness waits on: Command
   echoes, when Judgement is back, your next swing and the GCD. /rcr casts lists your last
   casts as the game reported them.

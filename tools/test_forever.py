@@ -1325,7 +1325,12 @@ if CLASS_FILE == "PALADIN" then
 	local savedSwing = ns.Physics.LastSwingAt
 	ns.Physics.LastSwingAt = function() return t0 + 7.6, 3.5 end -- swings at t0+0.6, 4.1, 7.6
 	NOW = t0 + 7.7
+	-- in combat WoW Forever hides the target's name the cast was sent to
+	fire("UNIT_SPELLCAST_SENT", "player", secret("Shadowforge Peasant"), "Cast-tw2", 20271)
 	fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-tw2", 20271) -- Judgement, right after the 3rd swing
+	for _, line in ipairs(ns.castLog or {}) do
+		assert(not line:find("^error"), "a hidden target name breaks the cast: " .. line)
+	end
 	NOW = t0 + 8.1
 	local q = ns.BuildQueue()
 	local has = false
@@ -1858,8 +1863,24 @@ def plates_alt_check():
     return ok
 
 
+def hidden_name_check():
+    """In the game, comparing a hidden (secret) value is an error, which this test's
+    stand-in can't copy for table == string. Core's cast target check must ask
+    issecretvalue before it compares the name (that error stopped every cast being
+    noted in combat, 1.5.36-1.5.37)."""
+    import re
+    src = open(os.path.join(ROOT, "Core.lua"), encoding="utf-8").read()
+    body = src[src.index("local function castOnSomeoneElse"):]
+    body = body[:body.index("\nend\n")]
+    first_if = re.search(r"\n\tif (.+?) then", body).group(1)
+    ok = first_if.strip().startswith("(issecretvalue and issecretvalue(who))")
+    print(("OK  " if ok else "FAIL") + " cast target check asks issecretvalue before comparing: " + first_if.strip())
+    return ok
+
+
 def main():
-    failed = 0 if new_toon_check() else 1
+    failed = 0 if hidden_name_check() else 1
+    failed += 0 if new_toon_check() else 1
     failed += 0 if plates_alt_check() else 1
     failed += 0 if combo_ui_check() else 1
     allmissing = set()

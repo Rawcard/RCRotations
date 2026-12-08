@@ -618,6 +618,34 @@ local function spellIconKeys(spellID)
 	return keys
 end
 
+-- Spell look-ups by name from macro text, kept between scans: on WoW Forever a
+-- look-up by name can be slow, and a bar full of macros (Class Macros) made a
+-- scan run past the game's time limit ("script ran too long"). Cleared when you
+-- learn a spell or level up, since a name you couldn't look up may work then.
+local nameInfoCache = {}
+local NONE = {}
+function ns.GlowWipeNameCache()
+	wipe(nameInfoCache)
+end
+local function spellInfoByName(token)
+	local hit = nameInfoCache[token]
+	if hit == nil then
+		local okInfo, info = pcall(C_Spell.GetSpellInfo, token)
+		if okInfo and type(info) == "table" then
+			local spellId = plainID(info.spellID)
+			local label = info.name
+			if (issecretvalue and issecretvalue(label)) or type(label) ~= "string" or label == "" then
+				label = nil
+			end
+			hit = { id = spellId, name = label }
+		else
+			hit = NONE
+		end
+		nameInfoCache[token] = hit
+	end
+	return hit ~= NONE and hit or nil
+end
+
 local function addStandard(button)
 	if not button then
 		return
@@ -675,20 +703,11 @@ local function addStandard(button)
 						token = token:gsub("^%s+", ""):gsub("%s+$", ""):gsub("^!", "")
 						token = token:gsub("%s*%([^)]*%)%s*$", "")
 						if token ~= "" and C_Spell and C_Spell.GetSpellInfo then
-							local okInfo, info = pcall(C_Spell.GetSpellInfo, token)
-							if okInfo and type(info) == "table" then
-								local spellId = plainID(info.spellID)
-								local spellLabel = info.name
-								if issecretvalue and issecretvalue(spellLabel) then
-									spellLabel = nil
-								end
-								if type(spellLabel) == "string" and spellLabel ~= "" then
-									addSpellName(spellLabel, button)
-								else
-									addSpellName(token, button)
-								end
-								if spellId then
-									addButton(spellId, button, slot)
+							local info = spellInfoByName(token)
+							if info then
+								addSpellName(info.name or token, button)
+								if info.id then
+									addButton(info.id, button, slot)
 								end
 							elseif token ~= "" and not token:find("^/") then
 								-- the game wouldn't look the name up: match by name

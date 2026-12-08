@@ -1,4 +1,9 @@
-1.5.38
+1.5.39
+
+# 1.5.39
+- Fixed "script ran too long" (Glow.lua) with macros on your bars: the spells a macro names
+  are looked up once and remembered, instead of on every bar scan. Looking spells up by
+  name can be slow on WoW Forever, and Class Macros put a lot of them on bars.
 
 # 1.5.38
 - Paladin: Retribution Aura (or any aura) no longer comes back as "missing" in combat. WoW

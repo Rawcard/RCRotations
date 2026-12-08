@@ -1095,34 +1095,57 @@ frame:SetScript("OnEvent", function(_, event, unit, castGUID, spellID)
 				table.insert(ns.castLog, 1, entry)
 				ns.castLog[9] = nil
 			end
-			local onOther = type(castGUID) == "string" and not (issecretvalue and issecretvalue(castGUID)) and castOnSomeoneElse(castGUID)
+			-- each step on its own: one that errors (an answer WoW Forever hides)
+			-- mustn't stop the rest, like the cooldown and seal tracking
+			local function step(label, fn, ...)
+				local ok, err = pcall(fn, ...)
+				if not ok then
+					ns.castLog = ns.castLog or {}
+					table.insert(ns.castLog, 1, "error in " .. label .. ": " .. tostring(err))
+					ns.castLog[9] = nil
+					if ns.Sim and ns.Sim.NoteError then
+						ns.Sim.NoteError("cast " .. label .. ": " .. tostring(err))
+					end
+				end
+			end
+			local onOther = false
+			step("target check", function()
+				onOther = type(castGUID) == "string" and not (issecretvalue and issecretvalue(castGUID)) and castOnSomeoneElse(castGUID) or false
+			end)
+			local plainId = id and not (issecretvalue and issecretvalue(id)) and id or nil
+			if ns.API and ns.API.NoteSpellCast then
+				step("cooldowns", ns.API.NoteSpellCast, plainId or spellID)
+			end
 			if ns.API and ns.API.NoteSelfBuff and not onOther then
-				ns.API.NoteSelfBuff(id)
+				step("self buffs", ns.API.NoteSelfBuff, id)
 			end
 			if ns.Sim and ns.Sim.NoteEnergyCast then
-				pcall(ns.Sim.NoteEnergyCast, id)
+				step("energy", ns.Sim.NoteEnergyCast, id)
 			end
-			if ns.Buffs and ns.Buffs.NoteCast and id and not onOther and not (issecretvalue and issecretvalue(id)) then
-				ns.Buffs.NoteCast(id)
-			end
-			if ns.API and ns.API.NoteSpellCast then
-				ns.API.NoteSpellCast(id or spellID)
+			if ns.Buffs and ns.Buffs.NoteCast and plainId and not onOther then
+				step("buff reminders", ns.Buffs.NoteCast, plainId)
 			end
 			if ns.API and ns.API.NoteTotemCast then
-				ns.API.NoteTotemCast(id)
+				step("totems", ns.API.NoteTotemCast, id)
 			end
 			if ns.NoteRotationCast then
-				ns.NoteRotationCast(id or spellID)
+				step("rotation", ns.NoteRotationCast, plainId or spellID)
 			end
-			if ns.API and ns.API.NoteTargetDebuff and ns.API.IsHarmful and id and ns.API.IsHarmful(id) then
-				ns.API.NoteTargetDebuff(id, nil, true)
+			if ns.API and ns.API.NoteTargetDebuff and ns.API.IsHarmful and plainId then
+				step("debuffs", function()
+					if ns.API.IsHarmful(plainId) then
+						ns.API.NoteTargetDebuff(plainId, nil, true)
+					end
+				end)
 			end
 			if ns.NoteWeaponCast then
-				ns.NoteWeaponCast(id or spellID, castName)
+				step("weapon", ns.NoteWeaponCast, plainId or spellID, castName)
 			end
 			if ns.API and ns.API.WipeAuraScan then
-				ns.API.WipeAuraScan("player")
-				ns.API.WipeAuraScan("target")
+				step("aura scan", function()
+					ns.API.WipeAuraScan("player")
+					ns.API.WipeAuraScan("target")
+				end)
 			end
 			requestTick()
 		end

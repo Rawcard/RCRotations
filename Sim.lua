@@ -2295,7 +2295,36 @@ function Sim.BuildQueue(rot)
 	if not okG then
 		Sim.NoteError(errG)
 	end
+	local okP, errP = pcall(Sim.NoTargetPreview, token, list, q, seen)
+	if not okP then
+		Sim.NoteError(errP)
+	end
 	return q
+end
+
+-- A WoW Forever Paladin with no enemy targeted: WoWSims' rotation waits (out
+-- of range), which left the icon blank. Show what you'll press first once you
+-- target something (Judgement on a twist rotation) instead, without the flash.
+-- With no seal up, the seal is already first.
+function Sim.NoTargetPreview(token, list, q, seen)
+	if #q > 0 or ns.GAME ~= "forever" or token ~= "PALADIN" or (API.Hostile and API.Hostile()) then
+		return
+	end
+	for _, item in ipairs(list or {}) do
+		if item.id and not item.hold and not item.cancel then
+			local rid = resolve(item.id)
+			local isSeal = API.SealKey and API.SealKey(item.id)
+			if rid and not isSeal and not seen[rid] and not furyOff(item.id, rid) and not Sim.IsBlocked(item.id, rid)
+				and onBar(rid) and usableNow(rid) ~= false and cooldownRemain(rid) <= 1.6 then
+				q[1] = rid
+				seen[rid] = true
+				q.soon = q.soon or {}
+				q.soon[rid] = true
+				q.noTarget = true
+				return
+			end
+		end
+	end
 end
 
 -- Casters levelling into a rotation built for later levels (Frostfire before

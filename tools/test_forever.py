@@ -1343,7 +1343,16 @@ if CLASS_FILE == "PALADIN" then
 	ns.Physics.LastSwingAt = function() return t0 + 14.6, 3.5 end
 	q = ns.BuildQueue()
 	for _, id in ipairs(q or {}) do assert(id ~= 20293 or q[1] == 20271, "twist: Judgement first when it's nearly ready") end
+	-- no enemy targeted, seal up: the icon shows Judgement (not blank), without the flash
 	ns.Physics.LastSwingAt = savedSwing
+	TARGET = false
+	NOW = NOW + 2
+	q = ns.BuildQueue()
+	assert(q and q[1] == 20271, "no target, seal up: Judgement shown (got " .. tostring(q and q[1]) .. ")")
+	-- and when the rotation itself shows nothing, the preview fills in
+	local pq = {}
+	Sim.NoTargetPreview("PALADIN", { { id = 20920 }, { id = 20271 }, { id = 10333 } }, pq, {})
+	assert(pq[1] == 20271 and pq.soon[20271], "no-target preview: the first non-seal spell, not flashed")
 	KNOWN, COMBAT, AURAS_SECRET, UnitLevel = savedK, wasC, wasS, wasLvl
 	if ns.API.InvalidateSpells then pcall(ns.API.InvalidateSpells, true) end
 end

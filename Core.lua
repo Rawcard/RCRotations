@@ -894,7 +894,9 @@ local sentTo, sentCount = {}, 0
 local function castOnSomeoneElse(guid)
 	local who = guid and sentTo[guid]
 	sentTo[guid or ""] = nil
-	if type(who) ~= "string" or who == "" or (issecretvalue and issecretvalue(who)) then
+	-- hidden first: comparing a hidden name (WoW Forever in combat) is an error,
+	-- and that error stopped every cast from being noted in 1.5.36-1.5.37
+	if (issecretvalue and issecretvalue(who)) or type(who) ~= "string" or who == "" then
 		return false
 	end
 	local okN, me = pcall(UnitName, "player")
@@ -1050,7 +1052,9 @@ frame:SetScript("OnEvent", function(_, event, unit, castGUID, spellID)
 				wipe(sentTo)
 				sentCount = 0
 			end
-			sentTo[guid] = target
+			if not (issecretvalue and issecretvalue(target)) then
+				sentTo[guid] = target
+			end
 		end
 	elseif event == "UNIT_SPELLCAST_START" then
 		if unit == "player" and UnitCastingInfo then
@@ -1076,34 +1080,76 @@ frame:SetScript("OnEvent", function(_, event, unit, castGUID, spellID)
 					id = fromGuid
 				end
 			end
-			local onOther = type(castGUID) == "string" and not (issecretvalue and issecretvalue(castGUID)) and castOnSomeoneElse(castGUID)
+			-- /rcr casts: what the game told us about your last casts
+			do
+				local function show(v)
+					if issecretvalue and issecretvalue(v) then
+						return "hidden"
+					end
+					return tostring(v)
+				end
+				local inC = InCombatLockdown and InCombatLockdown()
+				local entry = ("%.1f %s id=%s name=%s guid=%s -> %s"):format(GetTime(), inC and "combat" or "out",
+					show(spellID), show(castName), show(castGUID), show(id))
+				local rid = id and not (issecretvalue and issecretvalue(id)) and ns.API and ns.API.SpellName and ns.API.SpellName(id)
+				if rid then
+					entry = entry .. " (" .. tostring(rid) .. ")"
+				end
+				ns.castLog = ns.castLog or {}
+				table.insert(ns.castLog, 1, entry)
+				ns.castLog[9] = nil
+			end
+			-- each step on its own: one that errors (an answer WoW Forever hides)
+			-- mustn't stop the rest, like the cooldown and seal tracking
+			local function step(label, fn, ...)
+				local ok, err = pcall(fn, ...)
+				if not ok then
+					ns.castLog = ns.castLog or {}
+					table.insert(ns.castLog, 1, "error in " .. label .. ": " .. tostring(err))
+					ns.castLog[9] = nil
+					if ns.Sim and ns.Sim.NoteError then
+						ns.Sim.NoteError("cast " .. label .. ": " .. tostring(err))
+					end
+				end
+			end
+			local onOther = false
+			step("target check", function()
+				onOther = type(castGUID) == "string" and not (issecretvalue and issecretvalue(castGUID)) and castOnSomeoneElse(castGUID) or false
+			end)
+			local plainId = id and not (issecretvalue and issecretvalue(id)) and id or nil
+			if ns.API and ns.API.NoteSpellCast then
+				step("cooldowns", ns.API.NoteSpellCast, plainId or spellID)
+			end
 			if ns.API and ns.API.NoteSelfBuff and not onOther then
-				ns.API.NoteSelfBuff(id)
+				step("self buffs", ns.API.NoteSelfBuff, id)
 			end
 			if ns.Sim and ns.Sim.NoteEnergyCast then
-				pcall(ns.Sim.NoteEnergyCast, id)
+				step("energy", ns.Sim.NoteEnergyCast, id)
 			end
-			if ns.Buffs and ns.Buffs.NoteCast and id and not onOther and not (issecretvalue and issecretvalue(id)) then
-				ns.Buffs.NoteCast(id)
-			end
-			if ns.API and ns.API.NoteSpellCast then
-				ns.API.NoteSpellCast(id or spellID)
+			if ns.Buffs and ns.Buffs.NoteCast and plainId and not onOther then
+				step("buff reminders", ns.Buffs.NoteCast, plainId)
 			end
 			if ns.API and ns.API.NoteTotemCast then
-				ns.API.NoteTotemCast(id)
+				step("totems", ns.API.NoteTotemCast, id)
 			end
 			if ns.NoteRotationCast then
-				ns.NoteRotationCast(id or spellID)
+				step("rotation", ns.NoteRotationCast, plainId or spellID)
 			end
-			if ns.API and ns.API.NoteTargetDebuff and ns.API.IsHarmful and id and ns.API.IsHarmful(id) then
-				ns.API.NoteTargetDebuff(id, nil, true)
+			if ns.API and ns.API.NoteTargetDebuff and ns.API.IsHarmful and plainId then
+				step("debuffs", function()
+					if ns.API.IsHarmful(plainId) then
+						ns.API.NoteTargetDebuff(plainId, nil, true)
+					end
+				end)
 			end
 			if ns.NoteWeaponCast then
-				ns.NoteWeaponCast(id or spellID, castName)
+				step("weapon", ns.NoteWeaponCast, plainId or spellID, castName)
 			end
 			if ns.API and ns.API.WipeAuraScan then
-				ns.API.WipeAuraScan("player")
-				ns.API.WipeAuraScan("target")
+				step("aura scan", function()
+					ns.API.WipeAuraScan("player")
+					ns.API.WipeAuraScan("target")
+				end)
 			end
 			requestTick()
 		end
@@ -1352,6 +1398,21 @@ SlashCmdList.RCROT = function(msg)
 	elseif msg == "plates" or msg == "nameplates" then
 		if ns.Plates then
 			ns.Plates.Set(ns.db.hidePlates ~= true)
+		end
+	elseif msg == "casts" then
+		ns.Print("your last casts, newest first (time, combat, what the game gave: spell ID, name, cast ID -> what the addon used):")
+		for _, line in ipairs(ns.castLog or {}) do
+			ns.Print(line)
+		end
+		if not ns.castLog or #ns.castLog == 0 then
+			ns.Print("none seen yet")
+		end
+		if ns.Sim and ns.Sim.Explain then
+			for _, line in ipairs(ns.Sim.Explain()) do
+				if line:find("^twist") then
+					ns.Print(line)
+				end
+			end
 		end
 	elseif msg == "buffs why" or msg == "buff why" then
 		local ok, lines = pcall(ns.Buffs.Explain)

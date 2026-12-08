@@ -1308,6 +1308,60 @@ if CLASS_FILE == "PALADIN" then
 	if ns.API.InvalidateSpells then pcall(ns.API.InvalidateSpells, true) end
 end
 
+-- the seal twist rotation (level 58: the levelling one) swaps to Righteousness
+-- once 3 Command echoes are stored and Judgement has just been used
+if CLASS_FILE == "PALADIN" then
+	local Sim = ns.Sim
+	ns.db.role = "twist"
+	local savedK, wasC, wasS, wasLvl = KNOWN, COMBAT, AURAS_SECRET, UnitLevel
+	KNOWN = { [20920] = true, [20293] = true, [20423] = true, [20271] = true, [10333] = true, [1310735] = true, [24239] = true, [20375] = true }
+	if ns.API.InvalidateSpells then pcall(ns.API.InvalidateSpells, true) end
+	ns.API.RebuildSpellBookIndex(true)
+	Sim.InvalidateTalents()
+	TARGET, COMBAT, AURAS_SECRET = true, true, true
+	NOW = NOW + 300
+	fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-tw1", 20920) -- Seal of Command
+	local t0 = NOW
+	local savedSwing = ns.Physics.LastSwingAt
+	ns.Physics.LastSwingAt = function() return t0 + 7.6, 3.5 end -- swings at t0+0.6, 4.1, 7.6
+	NOW = t0 + 7.7
+	-- in combat WoW Forever hides the target's name the cast was sent to
+	fire("UNIT_SPELLCAST_SENT", "player", secret("Shadowforge Peasant"), "Cast-tw2", 20271)
+	fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-tw2", 20271) -- Judgement, right after the 3rd swing
+	for _, line in ipairs(ns.castLog or {}) do
+		assert(not line:find("^error"), "a hidden target name breaks the cast: " .. line)
+	end
+	NOW = t0 + 8.1
+	local q = ns.BuildQueue()
+	local has = false
+	for _, id in ipairs(q or {}) do has = has or id == 20293 end
+	if not has then
+		local qs = {}
+		for _, id in ipairs(q or {}) do qs[#qs + 1] = tostring(id) end
+		assert(false, "twist: 3 Command echoes, Judgement just used: Seal of Righteousness suggested; queue " .. table.concat(qs, ",") .. " :: " .. (function() local e = Sim.Explain() return table.concat({ e[#e - 2] or "", e[#e - 1] or "", e[#e] or "" }, " / ") end)())
+	end
+	assert(ns.castLog and ns.castLog[1] and ns.castLog[1]:find("id=20271", 1, true), "/rcr casts logs the Judgement: " .. tostring(ns.castLog and ns.castLog[1]))
+	local why = table.concat(Sim.Explain(), " / ")
+	assert(why:find("twist:", 1, true), "/rcr why shows the twist numbers: " .. why)
+	-- Judgement about to come back: stay on Command and judge first
+	NOW = t0 + 7.7 + 7.5
+	ns.Physics.LastSwingAt = function() return t0 + 14.6, 3.5 end
+	q = ns.BuildQueue()
+	for _, id in ipairs(q or {}) do assert(id ~= 20293 or q[1] == 20271, "twist: Judgement first when it's nearly ready") end
+	-- no enemy targeted, seal up: the icon shows Judgement (not blank), without the flash
+	ns.Physics.LastSwingAt = savedSwing
+	TARGET = false
+	NOW = NOW + 2
+	q = ns.BuildQueue()
+	assert(q and q[1] == 20271, "no target, seal up: Judgement shown (got " .. tostring(q and q[1]) .. ")")
+	-- and when the rotation itself shows nothing, the preview fills in
+	local pq = {}
+	Sim.NoTargetPreview("PALADIN", { { id = 20920 }, { id = 20271 }, { id = 10333 } }, pq, {})
+	assert(pq[1] == 20271 and pq.soon[20271], "no-target preview: the first non-seal spell, not flashed")
+	KNOWN, COMBAT, AURAS_SECRET, UnitLevel = savedK, wasC, wasS, wasLvl
+	if ns.API.InvalidateSpells then pcall(ns.API.InvalidateSpells, true) end
+end
+
 -- Seal twist tracker: hidden with no seal up, and with the HUD when idle
 if CLASS_FILE == "PALADIN" then
 	local P = ns.Spell.Paladin
@@ -1809,8 +1863,24 @@ def plates_alt_check():
     return ok
 
 
+def hidden_name_check():
+    """In the game, comparing a hidden (secret) value is an error, which this test's
+    stand-in can't copy for table == string. Core's cast target check must ask
+    issecretvalue before it compares the name (that error stopped every cast being
+    noted in combat, 1.5.36-1.5.37)."""
+    import re
+    src = open(os.path.join(ROOT, "Core.lua"), encoding="utf-8").read()
+    body = src[src.index("local function castOnSomeoneElse"):]
+    body = body[:body.index("\nend\n")]
+    first_if = re.search(r"\n\tif (.+?) then", body).group(1)
+    ok = first_if.strip().startswith("(issecretvalue and issecretvalue(who))")
+    print(("OK  " if ok else "FAIL") + " cast target check asks issecretvalue before comparing: " + first_if.strip())
+    return ok
+
+
 def main():
-    failed = 0 if new_toon_check() else 1
+    failed = 0 if hidden_name_check() else 1
+    failed += 0 if new_toon_check() else 1
     failed += 0 if plates_alt_check() else 1
     failed += 0 if combo_ui_check() else 1
     allmissing = set()

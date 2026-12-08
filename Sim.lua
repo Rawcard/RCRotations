@@ -2295,7 +2295,36 @@ function Sim.BuildQueue(rot)
 	if not okG then
 		Sim.NoteError(errG)
 	end
+	local okP, errP = pcall(Sim.NoTargetPreview, token, list, q, seen)
+	if not okP then
+		Sim.NoteError(errP)
+	end
 	return q
+end
+
+-- A WoW Forever Paladin with no enemy targeted: WoWSims' rotation waits (out
+-- of range), which left the icon blank. Show what you'll press first once you
+-- target something (Judgement on a twist rotation) instead, without the flash.
+-- With no seal up, the seal is already first.
+function Sim.NoTargetPreview(token, list, q, seen)
+	if #q > 0 or ns.GAME ~= "forever" or token ~= "PALADIN" or (API.Hostile and API.Hostile()) then
+		return
+	end
+	for _, item in ipairs(list or {}) do
+		if item.id and not item.hold and not item.cancel then
+			local rid = resolve(item.id)
+			local isSeal = API.SealKey and API.SealKey(item.id)
+			if rid and not isSeal and not seen[rid] and not furyOff(item.id, rid) and not Sim.IsBlocked(item.id, rid)
+				and onBar(rid) and usableNow(rid) ~= false and cooldownRemain(rid) <= 1.6 then
+				q[1] = rid
+				seen[rid] = true
+				q.soon = q.soon or {}
+				q.soon[rid] = true
+				q.noTarget = true
+				return
+			end
+		end
+	end
 end
 
 -- Casters levelling into a rotation built for later levels (Frostfire before
@@ -2659,6 +2688,21 @@ function Sim.Explain(rot)
 	local okM, mana = pcall(V.currentManaPercent, { unit = "player" })
 	out[#out + 1] = ("next swing in %s, mana %s"):format(okS and ("%.1fs"):format(nextSwing) or "?",
 		okM and type(mana) == "number" and ("%d%%"):format(mana * 100) or "?")
+	-- seal twisting: what the swap to Righteousness waits on (3 Command echoes,
+	-- and Judgement not back before your next swing plus a global cooldown)
+	if rot.style == "twist" then
+		local okT, line = pcall(function()
+			local echoes = API.EchoStacksForRotation and API.EchoStacksForRotation(1311703)
+			local jr = V.spellTimeToReady({ id = 20271 })
+			local jf = V.spellFullCooldown({ id = 20271 })
+			local gcd = V.spellGcdHastedDuration({ id = 20293 })
+			local ns_ = okS and nextSwing or 0
+			return ("twist: Command echoes %s/3, Judgement back in %.1fs (full %.1fs), next swing %.1fs + GCD %.1fs: %s"):format(
+				tostring(echoes), jr or -1, jf or -1, ns_, gcd or -1,
+				((echoes or 0) >= 3 and (jr or 0) >= ns_ + (gcd or 1.5)) and "swap to Righteousness" or "stay on Command")
+		end)
+		out[#out + 1] = okT and line or ("twist: " .. tostring(line))
+	end
 	local seal, at = API.CurrentSeal and API.CurrentSeal()
 	out[#out + 1] = ("seal tracked: %s%s"):format(tostring(seal or "none"), at and seal and (" (%.0fs ago)"):format(GetTime() - at) or "")
 	return out

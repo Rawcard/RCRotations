@@ -1308,6 +1308,45 @@ if CLASS_FILE == "PALADIN" then
 	if ns.API.InvalidateSpells then pcall(ns.API.InvalidateSpells, true) end
 end
 
+-- the seal twist rotation (level 58: the levelling one) swaps to Righteousness
+-- once 3 Command echoes are stored and Judgement has just been used
+if CLASS_FILE == "PALADIN" then
+	local Sim = ns.Sim
+	ns.db.role = "twist"
+	local savedK, wasC, wasS, wasLvl = KNOWN, COMBAT, AURAS_SECRET, UnitLevel
+	KNOWN = { [20920] = true, [20293] = true, [20423] = true, [20271] = true, [10333] = true, [1310735] = true, [24239] = true, [20375] = true }
+	if ns.API.InvalidateSpells then pcall(ns.API.InvalidateSpells, true) end
+	ns.API.RebuildSpellBookIndex(true)
+	Sim.InvalidateTalents()
+	TARGET, COMBAT, AURAS_SECRET = true, true, true
+	NOW = NOW + 300
+	fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-tw1", 20920) -- Seal of Command
+	local t0 = NOW
+	local savedSwing = ns.Physics.LastSwingAt
+	ns.Physics.LastSwingAt = function() return t0 + 7.6, 3.5 end -- swings at t0+0.6, 4.1, 7.6
+	NOW = t0 + 7.7
+	fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-tw2", 20271) -- Judgement, right after the 3rd swing
+	NOW = t0 + 8.1
+	local q = ns.BuildQueue()
+	local has = false
+	for _, id in ipairs(q or {}) do has = has or id == 20293 end
+	if not has then
+		local qs = {}
+		for _, id in ipairs(q or {}) do qs[#qs + 1] = tostring(id) end
+		assert(false, "twist: 3 Command echoes, Judgement just used: Seal of Righteousness suggested; queue " .. table.concat(qs, ",") .. " :: " .. (function() local e = Sim.Explain() return table.concat({ e[#e - 2] or "", e[#e - 1] or "", e[#e] or "" }, " / ") end)())
+	end
+	local why = table.concat(Sim.Explain(), " / ")
+	assert(why:find("twist:", 1, true), "/rcr why shows the twist numbers: " .. why)
+	-- Judgement about to come back: stay on Command and judge first
+	NOW = t0 + 7.7 + 7.5
+	ns.Physics.LastSwingAt = function() return t0 + 14.6, 3.5 end
+	q = ns.BuildQueue()
+	for _, id in ipairs(q or {}) do assert(id ~= 20293 or q[1] == 20271, "twist: Judgement first when it's nearly ready") end
+	ns.Physics.LastSwingAt = savedSwing
+	KNOWN, COMBAT, AURAS_SECRET, UnitLevel = savedK, wasC, wasS, wasLvl
+	if ns.API.InvalidateSpells then pcall(ns.API.InvalidateSpells, true) end
+end
+
 -- Seal twist tracker: hidden with no seal up, and with the HUD when idle
 if CLASS_FILE == "PALADIN" then
 	local P = ns.Spell.Paladin

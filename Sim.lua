@@ -2659,6 +2659,21 @@ function Sim.Explain(rot)
 	local okM, mana = pcall(V.currentManaPercent, { unit = "player" })
 	out[#out + 1] = ("next swing in %s, mana %s"):format(okS and ("%.1fs"):format(nextSwing) or "?",
 		okM and type(mana) == "number" and ("%d%%"):format(mana * 100) or "?")
+	-- seal twisting: what the swap to Righteousness waits on (3 Command echoes,
+	-- and Judgement not back before your next swing plus a global cooldown)
+	if rot.style == "twist" then
+		local okT, line = pcall(function()
+			local echoes = API.EchoStacksForRotation and API.EchoStacksForRotation(1311703)
+			local jr = V.spellTimeToReady({ id = 20271 })
+			local jf = V.spellFullCooldown({ id = 20271 })
+			local gcd = V.spellGcdHastedDuration({ id = 20293 })
+			local ns_ = okS and nextSwing or 0
+			return ("twist: Command echoes %s/3, Judgement back in %.1fs (full %.1fs), next swing %.1fs + GCD %.1fs: %s"):format(
+				tostring(echoes), jr or -1, jf or -1, ns_, gcd or -1,
+				((echoes or 0) >= 3 and (jr or 0) >= ns_ + (gcd or 1.5)) and "swap to Righteousness" or "stay on Command")
+		end)
+		out[#out + 1] = okT and line or ("twist: " .. tostring(line))
+	end
 	local seal, at = API.CurrentSeal and API.CurrentSeal()
 	out[#out + 1] = ("seal tracked: %s%s"):format(tostring(seal or "none"), at and seal and (" (%.0fs ago)"):format(GetTime() - at) or "")
 	return out

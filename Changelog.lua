@@ -2,6 +2,13 @@
 local addonName, ns = ...
 ns.CHANGELOG = {
 	{
+		version = "1.5.38",
+		items = {
+			"Paladin: Retribution Aura (or any aura) no longer comes back as \"missing\" in combat. WoW Forever shows some of your buffs in combat and hides others; one hidden buff now means the reminders wait instead of trusting the visible ones.",
+			"/rcr why on a seal twist rotation shows what the swap to Righteousness waits on: Command echoes, when Judgement is back, your next swing and the GCD.",
+		},
+	},
+	{
 		version = "1.5.37",
 		items = {
 			"Class Macros (new, in the options menu): a list of the classes, and for each class its popular macros, made with one click. Spells have no rank, so the macros keep up as you train. Damage macros target the nearest enemy when you don't have one, start your attack and cast (#showtooltip, /startattack, /cast Lightning Bolt...). Others: mouseover heals and buffs, stance-aware Charge / Taunt / Overpower, stealth openers, pet macros, interrupts that stop your cast. Focus macros for crowd control and interrupts (Focus Sheep, Focus Blind, Focus Fear, Focus Shackle, Focus Hibernate, Focus Kick, Focus Counter...): Alt-click sets your focus, a normal click casts on your focus, or on your target if you have no focus. Plus a Set Focus macro for every class. Make puts the macro in your macro list and opens the game's macro window on it so you can see what it's made of; or drag it straight from the list onto a bar; hover one to read it. Class Macros sits above Info in the options menu. All 730 macros from classicwowforever.com/macros (CC BY 4.0, credited in the window and each macro's tooltip) are in too, split the way the site splits them: each class window has a button per section - RCRotations picks, Class-wide, each spec (Balance, Feral, Restoration...) and the PvP sections. Their Shift buttons use Alt or Ctrl here (Forever's Focus Cast Key is Shift); the few that use Shift, Ctrl and Alt all at once say so. Long lists scroll with the mouse wheel, and Make all makes the section you're looking at.",
@@ -16,13 +23,6 @@ ns.CHANGELOG = {
 			"Buff reminders elsewhere: - one buff the game always hides no longer freezes every reminder; the buffs the game does show are still checked. - a blessing (or Fortitude, Mark of the Wild...) cast on a groupmate no longer counts as your own. Only a buff you cast on yourself clears your reminder.",
 			"Seal twist tracker follows the rotation: SWAP (green) when the main icon shows the seal swap, NEXT (gold) when the swap comes right after what the main icon shows (usually Judgement), and WAIT (grey) while the rotation holds you on the seal (Judgement about to be ready). Before, it said SWAP as soon as enough echoes were stored, even when the rotation wanted Judgement first.",
 			"/rcr buffs why: lists what the buff reminders see right now (known blessings, which buffs are up, what's missing), to send in when a reminder doesn't show.",
-		},
-	},
-	{
-		version = "1.5.35",
-		items = {
-			"What's new window: a \"Feedback (Discord)\" button at the bottom, for feedback, bug reports and rotation testing. WoW can't open web pages, so it shows the invite link ready to copy (Ctrl+C), then paste it into your browser.",
-			"The copy-the-link box (Discord, Workshop app) opens to the right of the window you clicked it from instead of on top of it.",
 		},
 	},
 }

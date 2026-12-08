@@ -392,21 +392,34 @@ local function aurasReadable(unit)
 		return true
 	end
 	-- readable if any of your buffs can be read: one buff the game always
-	-- hides (some server buffs) mustn't freeze every reminder
+	-- hides (some server buffs) mustn't freeze every reminder. In combat,
+	-- though, WoW Forever hides some buffs and shows others: one hidden buff
+	-- then means yours may be among them (Retribution Aura came back as
+	-- missing in combat), so the reminders wait.
+	local fighting = (InCombatLockdown and InCombatLockdown()) or (UnitAffectingCombat and UnitAffectingCombat("player"))
+	if issecretvalue and issecretvalue(fighting) then
+		fighting = true
+	end
+	local anyReadable = false
 	for i = 1, 40 do
 		local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, unit, i, "HELPFUL")
 		if not ok then
 			return false
 		end
 		if type(aura) ~= "table" then
-			return i == 1 -- no buffs at all: nothing hidden
+			return anyReadable or i == 1 -- no buffs at all: nothing hidden
 		end
 		local id, name = aura.spellId, aura.name
 		if not (issecretvalue(id) or issecretvalue(name)) then
-			return true
+			if not fighting then
+				return true
+			end
+			anyReadable = true
+		elseif fighting then
+			return false
 		end
 	end
-	return false
+	return anyReadable
 end
 Buffs.AurasReadable = aurasReadable
 

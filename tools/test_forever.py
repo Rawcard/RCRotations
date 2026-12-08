@@ -1335,6 +1335,7 @@ if CLASS_FILE == "PALADIN" then
 		for _, id in ipairs(q or {}) do qs[#qs + 1] = tostring(id) end
 		assert(false, "twist: 3 Command echoes, Judgement just used: Seal of Righteousness suggested; queue " .. table.concat(qs, ",") .. " :: " .. (function() local e = Sim.Explain() return table.concat({ e[#e - 2] or "", e[#e - 1] or "", e[#e] or "" }, " / ") end)())
 	end
+	assert(ns.castLog and ns.castLog[1] and ns.castLog[1]:find("id=20271", 1, true), "/rcr casts logs the Judgement: " .. tostring(ns.castLog and ns.castLog[1]))
 	local why = table.concat(Sim.Explain(), " / ")
 	assert(why:find("twist:", 1, true), "/rcr why shows the twist numbers: " .. why)
 	-- Judgement about to come back: stay on Command and judge first

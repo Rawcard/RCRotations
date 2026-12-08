@@ -1076,6 +1076,25 @@ frame:SetScript("OnEvent", function(_, event, unit, castGUID, spellID)
 					id = fromGuid
 				end
 			end
+			-- /rcr casts: what the game told us about your last casts
+			do
+				local function show(v)
+					if issecretvalue and issecretvalue(v) then
+						return "hidden"
+					end
+					return tostring(v)
+				end
+				local inC = InCombatLockdown and InCombatLockdown()
+				local entry = ("%.1f %s id=%s name=%s guid=%s -> %s"):format(GetTime(), inC and "combat" or "out",
+					show(spellID), show(castName), show(castGUID), show(id))
+				local rid = id and not (issecretvalue and issecretvalue(id)) and ns.API and ns.API.SpellName and ns.API.SpellName(id)
+				if rid then
+					entry = entry .. " (" .. tostring(rid) .. ")"
+				end
+				ns.castLog = ns.castLog or {}
+				table.insert(ns.castLog, 1, entry)
+				ns.castLog[9] = nil
+			end
 			local onOther = type(castGUID) == "string" and not (issecretvalue and issecretvalue(castGUID)) and castOnSomeoneElse(castGUID)
 			if ns.API and ns.API.NoteSelfBuff and not onOther then
 				ns.API.NoteSelfBuff(id)
@@ -1352,6 +1371,21 @@ SlashCmdList.RCROT = function(msg)
 	elseif msg == "plates" or msg == "nameplates" then
 		if ns.Plates then
 			ns.Plates.Set(ns.db.hidePlates ~= true)
+		end
+	elseif msg == "casts" then
+		ns.Print("your last casts, newest first (time, combat, what the game gave: spell ID, name, cast ID -> what the addon used):")
+		for _, line in ipairs(ns.castLog or {}) do
+			ns.Print(line)
+		end
+		if not ns.castLog or #ns.castLog == 0 then
+			ns.Print("none seen yet")
+		end
+		if ns.Sim and ns.Sim.Explain then
+			for _, line in ipairs(ns.Sim.Explain()) do
+				if line:find("^twist") then
+					ns.Print(line)
+				end
+			end
 		end
 	elseif msg == "buffs why" or msg == "buff why" then
 		local ok, lines = pcall(ns.Buffs.Explain)

@@ -5,7 +5,7 @@ ns.CHANGELOG = {
 		version = "1.5.38",
 		items = {
 			"Paladin: Retribution Aura (or any aura) no longer comes back as \"missing\" in combat. WoW Forever shows some of your buffs in combat and hides others; one hidden buff now means the reminders wait instead of trusting the visible ones.",
-			"/rcr why on a seal twist rotation shows what the swap to Righteousness waits on: Command echoes, when Judgement is back, your next swing and the GCD.",
+			"/rcr why on a seal twist rotation shows what the swap to Righteousness waits on: Command echoes, when Judgement is back, your next swing and the GCD. /rcr casts lists your last casts as the game reported them.",
 		},
 	},
 	{

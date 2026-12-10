@@ -696,6 +696,36 @@ step("what's new: Discord feedback button", function()
 end)
 step("copy link", ns.ShowCopyLink)
 step("close menu", ns.ToggleOptions)
+-- finding other addons' buttons walks every frame in the UI: with thousands of
+-- frames (ElvUI) that has to go 2 ms at a time ("script ran too long"), and a
+-- bar change must not start a walk at all
+step("button search in pieces", function()
+	local wasEnum, wasClock, wasTimers = EnumerateFrames, debugprofilestop, TIMERS
+	local frames = {}
+	for i = 1, 5000 do frames[i] = { n = i } end
+	local calls, t = 0, 0
+	EnumerateFrames = function(f)
+		calls = calls + 1
+		if not f then return frames[1] end
+		return frames[f.n + 1]
+	end
+	debugprofilestop = function() t = t + 0.01 return t end -- 0.01 ms a call
+	TIMERS = {}
+	ns.GlowFetch(true) -- a bar change
+	assert(calls == 0, "a bar change walked every frame (" .. calls .. ")")
+	ns.GlowFetch(true, true) -- a full scan
+	local first = calls
+	assert(first > 0 and first < 5000, "the walk didn't stop for the frame (" .. first .. " frames in one go)")
+	local rounds = 0
+	while #TIMERS > 0 and rounds < 200 do
+		local due = TIMERS
+		TIMERS = {}
+		for _, fn in ipairs(due) do fn() end
+		rounds = rounds + 1
+	end
+	assert(calls >= 5000 and rounds > 1, "the walk finished over several frames (" .. calls .. " frames, " .. rounds .. " rounds)")
+	EnumerateFrames, debugprofilestop, TIMERS = wasEnum, wasClock, wasTimers
+end)
 -- buff reminders (Forever list): checked out of combat, held through combat
 step("buffs", function()
 	COMBAT, AURAS_SECRET = false, false

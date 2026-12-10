@@ -136,8 +136,8 @@ local FOREVER = {
 	HUNTER = {
 		-- any aspect counts (Cheetah / Pack too: you're travelling)
 		{ kind = "anyof", spell = FH.AspectHawk, any = { FH.AspectHawk, FH.AspectMonkey, FH.AspectWild, FH.AspectBeast, FH.AspectCheetah, FH.AspectPack },
-			show = { melee = { FH.AspectMonkey } } },
-		{ spell = FH.TrueshotAura },
+			show = { melee = { FH.AspectMonkey } }, permanent = true },
+		{ spell = FH.TrueshotAura, permanent = true },
 		{ spell = FH.CallPet, kind = "pet" },
 	},
 	MAGE = {
@@ -149,7 +149,7 @@ local FOREVER = {
 			GREATER.Might, GREATER.Wisdom, GREATER.Kings, GREATER.Salvation, GREATER.Light, GREATER.Sanctuary },
 			show = { heal = { FP.BlessingWisdom }, tank = { FP.BlessingKings, FP.BlessingSanctuary, FP.BlessingMight }, damage = { FP.BlessingKings, FP.BlessingMight } } },
 		{ kind = "anyof", spell = FP.DevotionAura, any = { FP.DevotionAura, FP.RetributionAura, FP.ConcentrationAura, FP.SanctityAura, FP.FireResistAura, FP.FrostResistAura, FP.ShadowResistAura },
-			show = { heal = { FP.ConcentrationAura, FP.DevotionAura }, damage = { FP.SanctityAura, FP.RetributionAura, FP.DevotionAura } } },
+			show = { heal = { FP.ConcentrationAura, FP.DevotionAura }, damage = { FP.SanctityAura, FP.RetributionAura, FP.DevotionAura } }, permanent = true },
 		{ spell = FP.RighteousFury, roles = { "tank" } },
 	},
 	PRIEST = {
@@ -218,6 +218,12 @@ local function noteOwnCast(spellID)
 				if id and sameSpell(id, spellID) then
 					local name = ns.API.SpellName(spellID)
 					local dur = ns.FOREVER_DURATIONS and (ns.FOREVER_DURATIONS[name] or ns.FOREVER_DURATIONS[spellID])
+					-- auras and aspects stay on until you switch them off: they never
+					-- "run out" (Concentration Aura was reminded 5 minutes after you
+					-- cast it, then all through the next fight)
+					if entry.permanent then
+						dur = math.huge
+					end
 					ownCasts[i] = { at = GetTime(), id = spellID, dur = tonumber(dur) or 300 }
 					return
 				end
@@ -229,7 +235,7 @@ end
 -- dying takes your buffs with it
 function Buffs.NoteDeath()
 	for _, c in pairs(ownCasts) do
-		c.at = -1e9
+		c.at, c.dur = -1e9, 0
 	end
 end
 
@@ -561,9 +567,19 @@ local function role()
 	return ns.db and ns.db.role or "damage"
 end
 
+-- what kind of role that is for the buffs to suggest: rotation roles like
+-- "twist" (seal twisting) or "melee" are damage roles
+local function roleKind()
+	local r = role()
+	if r == "heal" or r == "tank" then
+		return r
+	end
+	return "damage"
+end
+
 -- the spell to suggest: the first known one for your role, else the entry's
 local function showFor(entry)
-	local list = entry.show and entry.show[role()]
+	local list = entry.show and (entry.show[role()] or entry.show[roleKind()])
 	for _, id in ipairs(list or {}) do
 		if known(id) then
 			return id
@@ -737,9 +753,14 @@ function Buffs.Missing()
 	-- when we could last tell, minus what you've cast since
 	local fighting = call(InCombatLockdown) or call(UnitAffectingCombat, "player")
 	if ns.GAME == "forever" and (fighting or not aurasReadable("player")) then
+		-- ...but drop one that's covered now: an aura you switched on is still
+		-- on, and the reminder kept flashing it all fight
 		local out = {}
-		for i, id in ipairs(held) do
-			out[i] = id
+		for _, id in ipairs(held) do
+			local ids = heldIds[id]
+			if not (ids and anyUp(ids)) then
+				out[#out + 1] = id
+			end
 		end
 		-- out of combat but the game hides your buffs (battlegrounds): a buff
 		-- you cast yourself is due again once it has run out (or you died)
@@ -792,7 +813,7 @@ function Buffs.Missing()
 		if entry.roles then
 			okRole = false
 			for _, r in ipairs(entry.roles) do
-				if r == role() then
+				if r == role() or r == roleKind() then
 					okRole = true
 				end
 			end

@@ -782,6 +782,34 @@ step("buffs", function()
 		-- another paladin's Greater Blessing of Kings and any aura count
 		AURAS.player = { { spellId = 25898, name = "Spell25898" }, { spellId = S.Paladin.RetributionAura, name = "Spell" .. S.Paladin.RetributionAura } }
 		assert(#ns.Buffs.Missing() == 0, "paladin: any blessing (even a Greater one) and any aura count")
+		-- seal twist role with no aura: suggest a damage aura (Retribution/Sanctity), not Concentration
+		local wasRole2 = ns.db.role
+		ns.db.role = "twist"
+		AURAS.player = { { spellId = 25898, name = "Spell25898" } }
+		local tw = ns.Buffs.Missing()
+		assert(not has(tw, S.Paladin.ConcentrationAura), "twist role: Concentration Aura suggested (healer aura)")
+		-- Concentration Aura cast while the game hides your buffs: an aura never
+		-- runs out, so 6 minutes later (and into the next fight) it's not reminded
+		AURAS.player = { { spellId = 25898, name = "Spell25898" }, { spellId = S.Paladin.ConcentrationAura, name = "Spell" .. S.Paladin.ConcentrationAura } }
+		assert(not has(ns.Buffs.Missing(), S.Paladin.ConcentrationAura), "aura up, buffs readable: no reminder")
+		AURAS_SECRET = true
+		fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-ca1", S.Paladin.ConcentrationAura)
+		NOW = NOW + 360
+		local hid = ns.Buffs.Missing()
+		for _, id in ipairs(hid) do
+			for _, a in ipairs({ S.Paladin.ConcentrationAura, S.Paladin.DevotionAura, S.Paladin.RetributionAura, S.Paladin.SanctityAura }) do
+				assert(id ~= a, "aura cast 6 minutes ago reminded as run out (buffs hidden): " .. tostring(id))
+			end
+		end
+		COMBAT = true
+		local fight = ns.Buffs.Missing()
+		for _, id in ipairs(fight) do
+			for _, a in ipairs({ S.Paladin.ConcentrationAura, S.Paladin.DevotionAura, S.Paladin.RetributionAura, S.Paladin.SanctityAura }) do
+				assert(id ~= a, "aura reminded all through the fight: " .. tostring(id))
+			end
+		end
+		COMBAT, AURAS_SECRET = false, false
+		ns.db.role = wasRole2
 	elseif CLASS_FILE == "WARLOCK" then
 		AURAS.player = { { spellId = S.Warlock.DemonArmor, name = "Spell" .. S.Warlock.DemonArmor } }
 		fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-9", S.Warlock.SummonFelhunter)

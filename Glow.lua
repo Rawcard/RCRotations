@@ -793,27 +793,78 @@ end
 -- Walk every frame once and keep non-Blizzard action buttons (any bar addon).
 -- Cached; refreshed on a forced scan or every 30 seconds at most.
 local discovered, discoveredAt = {}, 0
+-- Walking every frame in the UI is slow (ElvUI makes thousands), and WoW Forever
+-- stops an addon whose code runs too long in one go ("script ran too long").
+-- So the walk goes 2 ms at a time over several frames; until it's done the
+-- buttons found last time are used, and the bars are scanned again if it found
+-- new ones.
+local discovering = false
+local function sameButtons(a, b)
+	if #a ~= #b then
+		return false
+	end
+	local seen = {}
+	for _, f in ipairs(a) do
+		seen[f] = true
+	end
+	for _, f in ipairs(b) do
+		if not seen[f] then
+			return false
+		end
+	end
+	return true
+end
+
 function ns.DiscoverActionButtons(force)
 	if not EnumerateFrames then
+		return discovered
+	end
+	if discovering then
 		return discovered
 	end
 	if not force and discoveredAt > 0 and (GetTime() - discoveredAt) < 30 then
 		return discovered
 	end
 	discoveredAt = GetTime()
-	local out = {}
-	local ok = pcall(function()
-		local f = EnumerateFrames()
-		while f do
-			if looksLikeActionButton(f) and not isBlizzardButton(f) then
-				out[#out + 1] = f
+	discovering = true
+	local out, cursor, began = {}, nil, false
+	local clock = debugprofilestop
+	local function walk()
+		local started = clock and clock()
+		local ok, finished = pcall(function()
+			while true do
+				if not began then
+					cursor, began = EnumerateFrames(), true
+				else
+					cursor = EnumerateFrames(cursor)
+				end
+				if not cursor then
+					return true
+				end
+				if looksLikeActionButton(cursor) and not isBlizzardButton(cursor) then
+					out[#out + 1] = cursor
+				end
+				if started and clock() - started > 2 then
+					return false
+				end
 			end
-			f = EnumerateFrames(f)
+		end)
+		if ok and not finished and C_Timer and C_Timer.After then
+			C_Timer.After(0, walk)
+			return
 		end
-	end)
-	if ok then
-		discovered = out
+		discovering = false
+		if ok then
+			local changed = not sameButtons(out, discovered)
+			discovered = out
+			if changed and ns.GlowFetch and C_Timer and C_Timer.After then
+				C_Timer.After(0, function()
+					ns.GlowFetch(true)
+				end)
+			end
+		end
 	end
+	walk()
 	return discovered
 end
 
@@ -883,7 +934,8 @@ function ns.GlowFetch(force, sync)
 		end
 	end
 	-- Any other bar addon: find its action buttons generically.
-	for _, button in ipairs(ns.DiscoverActionButtons(force)) do
+	-- a bar change only rescans the buttons we know; a full scan (sync) looks for new ones
+	for _, button in ipairs(ns.DiscoverActionButtons(sync)) do
 		queue[#queue + 1] = button
 	end
 	if addonLoaded("Dominos") then

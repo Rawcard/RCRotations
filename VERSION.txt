@@ -1,4 +1,17 @@
-1.5.39
+1.5.40
+
+# 1.5.40
+- Fixed "script ran too long" (Glow.lua) for good: every time your bars changed, the addon
+  looked through every frame in the UI for other addons' buttons, in one go (ElvUI makes
+  thousands). A bar change now only rescans the buttons it knows, and the full search goes
+  2 ms at a time over several frames.
+- Fixed: a Paladin aura you'd switched on (Concentration Aura, say) was reminded about 5 minutes
+  after you cast it when the game was hiding your buffs, then all through your next fight. Auras,
+  hunter aspects and Trueshot Aura stay on until you change them, so they never "run out" (dying
+  still clears them).
+- In combat, a buff reminder kept from before the fight goes away once that buff is covered.
+- The seal twist role (and other damage roles) suggests a damage aura (Retribution, Sanctity),
+  not Concentration Aura.
 
 # 1.5.39
 - Fixed "script ran too long" (Glow.lua) with macros on your bars: the spells a macro names

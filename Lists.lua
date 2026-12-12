@@ -678,7 +678,7 @@ if ns.GAME == "forever" then
 			caster = {
 				aoe = {
 					step("ChainLightning", Sh.ChainLightning, { hostile = true }),
-					step("FireNova", Sh.FireNova, { hostile = true }),
+					step("FireNova", Sh.FireNova, { firetotem = true, hostile = true }),
 					step("MagmaTotem", Sh.MagmaTotem, { totem = true, hostile = true }, false),
 					step("SearingTotem", Sh.SearingTotem, { totem = true, hostile = true }),
 					step("FlameShock", Sh.FlameShock, { nodebuff = true, skipLow = true, hostile = true }),
@@ -697,7 +697,7 @@ if ns.GAME == "forever" then
 			},
 			melee = {
 				aoe = {
-					step("FireNova", Sh.FireNova, { hostile = true }),
+					step("FireNova", Sh.FireNova, { firetotem = true, hostile = true }),
 					step("MagmaTotem", Sh.MagmaTotem, { totem = true, hostile = true }, false),
 					step("SearingTotem", Sh.SearingTotem, { totem = true, hostile = true }),
 					step("ChainLightning", Sh.ChainLightning, { hostile = true }),

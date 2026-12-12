@@ -53,6 +53,11 @@ local WARRIOR_LAST = {
 -- mana and not low on health
 local LIFE_TAP = { { c = all(mana("<", 0.25), health(">", 0.6)), id = 1454 } }
 
+-- Shamans: Searing Totem whenever no fire totem is down. Fire Nova sets off
+-- your fire totem, so without one it can't be cast (and Magma Totem is too
+-- dear for levelling).
+local FIRE_TOTEM = { c = cmp("==", { k = "totemRemainingTime", slot = 1 }, 0), id = 10438 } -- Searing Totem
+
 local LEVELLING = {
 	DRUID = {
 		{ name = "Balance (levelling)", file = "forever/levelling/druid/balance", role = "damage", talents = { 1, 0, 0 },
@@ -134,10 +139,10 @@ local LEVELLING = {
 	SHAMAN = {
 		{ name = "Elemental (levelling)", file = "forever/levelling/shaman/elemental", role = "caster", talents = { 1, 0, 0 },
 			from = "forever/shaman/elemental/builds/default", drop = { 1325256, 10587 }, -- Mana Tide, Magma Totem
-			first = { { c = all(notknown(408510), nobuff(324)), id = 324 } } }, -- Lightning Shield until Water Shield
+			first = { { c = all(notknown(408510), nobuff(324)), id = 324 }, FIRE_TOTEM } }, -- Lightning Shield until Water Shield
 		{ name = "Enhancement (levelling)", file = "forever/levelling/shaman/enhancement", role = "melee", talents = { 0, 1, 0 },
 			from = "forever/shaman/enhancement/builds/default", drop = { 10497, 10587 }, -- Mana Spring, Magma Totem
-			first = { { c = all(notknown(408510), nobuff(324)), id = 324 } } },
+			first = { { c = all(notknown(408510), nobuff(324)), id = 324 }, FIRE_TOTEM } },
 	},
 	WARLOCK = {
 		{ name = "Affliction (levelling)", file = "forever/levelling/warlock/affliction", role = "damage", talents = { 1, 0, 0 },

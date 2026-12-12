@@ -251,6 +251,10 @@ local function canCast(id)
 	if ns.GAME == "forever" and Sim.NeedsSeal(rid) and API.CurrentSeal and not API.CurrentSeal() then
 		return false
 	end
+	-- ...or "needs a fire totem down" (Fire Nova)
+	if ns.GAME == "forever" and Sim.NeedsFireTotem(rid) and Sim.TotemRemain(1) <= 0 then
+		return false
+	end
 	if ns.GAME ~= "forever" then
 		local u = usableNow(rid)
 		if u ~= nil then
@@ -289,6 +293,22 @@ function Sim.NeedsSeal(id)
 	end
 	local n = API.SpellName and API.SpellName(id)
 	return type(n) == "string" and NEEDS_SEAL[n] == true
+end
+
+-- Spells that need a fire totem down (WoW Forever's Fire Nova sets off your
+-- fire totem; with none it can't be cast).
+local NEEDS_FIRE_TOTEM
+function Sim.NeedsFireTotem(id)
+	if not NEEDS_FIRE_TOTEM then
+		NEEDS_FIRE_TOTEM = {}
+		local S = ns.Spell and ns.Spell.Shaman
+		local n = S and S.FireNova and API.SpellName and API.SpellName(S.FireNova)
+		if type(n) == "string" then
+			NEEDS_FIRE_TOTEM[n] = true
+		end
+	end
+	local n = API.SpellName and API.SpellName(id)
+	return type(n) == "string" and NEEDS_FIRE_TOTEM[n] == true
 end
 
 -- Spells the game only lets you use on Undead and Demons.
@@ -1388,7 +1408,11 @@ V.dotTickFrequency = function()
 	return 3 / (1 + haste())
 end
 V.totemRemainingTime = function(n)
-	local slot = n.slot or 1
+	return Sim.TotemRemain(n.slot or 1)
+end
+-- seconds left on the totem in a slot (1 fire, 2 earth, 3 water, 4 air)
+function Sim.TotemRemain(slot)
+	slot = slot or 1
 	local ok, have, _, start, duration = false, nil, nil, nil, nil
 	if type(GetTotemInfo) == "function" then
 		ok, have, _, start, duration = pcall(GetTotemInfo, slot)

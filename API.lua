@@ -2163,6 +2163,10 @@ function ns.API.StepOk(spellID, opt, timeShift)
 			return false
 		end
 	end
+	-- Fire Nova sets off your fire totem: none down, nothing to set off
+	if opt.firetotem and ns.Sim and ns.Sim.TotemRemain and ns.Sim.TotemRemain(1) <= 0 then
+		return false
+	end
 	if opt.enemiesMin then
 		local n = ns.API.EnemyCount(opt.enemiesYards)
 		if (n or 0) < opt.enemiesMin then

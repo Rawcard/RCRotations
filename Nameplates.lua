@@ -164,8 +164,20 @@ end
 -- else has tagged it (Blizzard uses grey, which reads as dead).
 local TAPPED = { 0.72, 0.45, 1 }
 Plates.TAPPED = TAPPED
+local DEAD = { 0.55, 0.55, 0.55 }
+
+local function isDead(unit)
+	local ok, dead = pcall(UnitIsDead or function() end, unit)
+	return ok and not secret(dead) and dead == true
+end
+Plates.IsDead = isDead
+
 local function nameColor(unit)
 	if unit then
+		-- a dead mob's name goes grey (it stayed red)
+		if isDead(unit) then
+			return DEAD[1], DEAD[2], DEAD[3]
+		end
 		local ok, denied = pcall(UnitIsTapDenied or function() end, unit)
 		if ok and not secret(denied) and denied then
 			return TAPPED[1], TAPPED[2], TAPPED[3]
@@ -965,6 +977,63 @@ function Plates.Check()
 	say("last error: " .. tostring(Plates.lastError or "none"))
 end
 
+-- /rcr platedist: what the game is handing out right now, to find why enemy
+-- names only show up close. Lists the nameplate settings, then every plate the
+-- game has given out, with how far it is and whether our name shows on it.
+function Plates.DistCheck()
+	local say = ns.Print or print
+	local names = { "nameplateMaxDistance", "nameplateShowEnemies", "nameplateShowAll", "nameplateOccludedAlphaMult",
+		"nameplateMinAlpha", "nameplateMinAlphaDistance", "nameplateMaxAlphaDistance", "nameplateTargetBehindMaxDistance" }
+	local parts = {}
+	for _, n in ipairs(names) do
+		parts[#parts + 1] = n:gsub("^nameplate", "") .. "=" .. tostring(getCVar(n))
+	end
+	say("platedist: option " .. tostring(on()) .. ", combat " .. tostring(inCombat() and true or false) .. ", ElvUI " .. tostring(C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("ElvUI") or (IsAddOnLoaded and IsAddOnLoaded("ElvUI")) or false))
+	say("settings: " .. table.concat(parts, ", "))
+	say(("plates restarted automatically: %d time(s)%s"):format(Plates.kicks or 0, Plates.lastKick and (", last " .. Plates.lastKick) or ""))
+	local plates = type(C_NamePlate) == "table" and C_NamePlate.GetNamePlates and select(2, pcall(C_NamePlate.GetNamePlates)) or {}
+	if type(plates) ~= "table" then
+		plates = {}
+	end
+	say(("%d nameplate(s) from the game:"):format(#plates))
+	local rows = {}
+	for _, plate in ipairs(plates) do
+		local unit = plate.namePlateUnitToken
+		if (type(unit) ~= "string" or secret(unit)) and type(plate.UnitFrame) == "table" then
+			unit = plate.UnitFrame.unit
+		end
+		local label, far, foe = "?", nil, "?"
+		if type(unit) == "string" and not secret(unit) then
+			local okN, n = pcall(UnitName, unit)
+			label = (okN and not secret(n) and n) or unit
+			local okH, h = pcall(UnitCanAttack, "player", unit)
+			foe = (okH and not secret(h)) and (h and "enemy" or "friend") or "hidden"
+			if ns.Range and ns.Range.Measure then
+				local okM, lo, hi = pcall(ns.Range.Measure, unit, nil, plate)
+				if okM and lo then
+					far = lo
+					label = label .. " " .. (ns.Range.Text and ns.Range.Text(lo, hi) or tostring(lo))
+				end
+			end
+			if isDead(unit) then
+				label = label .. " (dead)"
+			end
+		end
+		local mine = plate.rcrName
+		local okA, a = pcall(plate.GetAlpha, plate)
+		local alpha = (okA and not secret(a) and type(a) == "number") and ("%.2f"):format(a) or "?"
+		rows[#rows + 1] = { far or 999, ("  %s, %s, plate alpha %s, our name %s, yards %s"):format(label, foe, alpha,
+			(mine and mine:IsShown()) and "shown" or "not shown", (plate.rcrYards and plate.rcrYards:IsShown()) and "shown" or "not shown") }
+	end
+	table.sort(rows, function(x, y) return x[1] < y[1] end)
+	for _, r in ipairs(rows) do
+		say(r[2])
+	end
+	if #plates == 0 then
+		say("  none: the game isn't giving out plates (setting, distance, or they're switched off)")
+	end
+end
+
 function Plates.Set(value)
 	ns.db.hidePlates = value and true or false
 	Plates.SaveShared()
@@ -986,7 +1055,190 @@ local frame = CreateFrame("Frame")
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 frame:RegisterEvent("PLAYER_REGEN_ENABLED")
 frame:RegisterEvent("NAME_PLATE_UNIT_ADDED")
+frame:RegisterEvent("NAME_PLATE_UNIT_REMOVED")
+pcall(frame.RegisterEvent, frame, "CVAR_UPDATE")
+pcall(frame.RegisterEvent, frame, "PLAYER_TARGET_CHANGED")
+pcall(frame.RegisterEvent, frame, "UPDATE_MOUSEOVER_UNIT")
+pcall(frame.RegisterEvent, frame, "UNIT_HEALTH")
+pcall(frame.RegisterEvent, frame, "UNIT_FLAGS")
+
+-- Our name and the yards readout ignore the plate's fading (so names stay
+-- readable far off). When the game takes a plate away it fades and shrinks it
+-- out, and reuses it for the next thing (a herb, say): ours went with it, at
+-- full brightness. Hide them the moment the plate is taken away.
+local function clearPlate(plate)
+	if type(plate) ~= "table" then
+		return
+	end
+	local mine = plate.rcrName
+	if mine then
+		pcall(mine.Hide, mine)
+		if mine.holder then
+			pcall(mine.holder.Hide, mine.holder)
+		end
+	end
+	local yards = plate.rcrYards
+	if yards then
+		pcall(yards.Hide, yards)
+		yards.rcrWasShown = nil
+	end
+	plate.rcrLevelFresh = true
+end
+Plates.ClearPlate = clearPlate
+
+-- Another addon (ElvUI's nameplate distance, say) can set these again after we
+-- did, and the plates came in at 20 yards instead of 60. Put ours back.
+-- WoW Forever can also keep a value it was given during the loading screen
+-- without using it (the setting read 60, plates came in at 20, and setting 60
+-- again fixed it): a few seconds after you log in, set them again regardless.
+local reassertAt
+local function reassert(force)
+	reassertAt = nil
+	if not on() then
+		return
+	end
+	if inCombat() then
+		pending = true
+		return
+	end
+	for name, value in pairs(HIDDEN) do
+		local now = getCVar(name)
+		if force == true or (now ~= nil and tostring(now) ~= value) then
+			setCVar(name, value)
+		end
+	end
+end
+Plates.Reassert = reassert
+
+-- Now and then WoW Forever stops handing out enemy plates past ~10-20 yards
+-- although the setting reads 60 (more than once over a few weeks; setting it
+-- again fixed it; later it stopped at ~35). Watch for that: an enemy you
+-- target or hover, alive and within ~40 yards (as far as we can measure
+-- without a plate), with no plate. Then set the distance again and switch enemy
+-- plates off and back on, which makes the game hand them out again. Out of
+-- combat only, at most once every 30 seconds.
+Plates.kicks, Plates.lastKick = 0, nil
+local lastKickAt = -1e9
+local function missingPlate(unit)
+	if not on() or inCombat() then
+		return false
+	end
+	local okE, exists = pcall(UnitExists, unit)
+	if not okE or secret(exists) or not exists then
+		return false
+	end
+	local okA, foe = pcall(UnitCanAttack, "player", unit)
+	if not okA or secret(foe) or not foe or isDead(unit) then
+		return false
+	end
+	local okP, plate = pcall(C_NamePlate.GetNamePlateForUnit, unit)
+	if okP and plate then
+		return false
+	end
+	if not (ns.Range and ns.Range.Measure) then
+		return false
+	end
+	local okM, lo, hi = pcall(ns.Range.Measure, unit)
+	return okM and type(hi) == "number" and not secret(hi) and hi <= 40
+end
+
+function Plates.Kick(unit, now)
+	now = now or GetTime()
+	if now - lastKickAt < 30 then
+		return false
+	end
+	lastKickAt = now
+	Plates.kicks = Plates.kicks + 1
+	Plates.lastKick = ("%s at %.0f"):format(tostring(unit), now)
+	reassert(true)
+	setCVar("nameplateShowEnemies", "0")
+	local function back()
+		if on() then
+			setCVar("nameplateShowEnemies", "1")
+		end
+	end
+	if C_Timer and C_Timer.After then
+		C_Timer.After(0.1, back)
+	else
+		back()
+	end
+	return true
+end
+
+-- /rcr platefix: restart the plates by hand, for when they stop further out
+-- than we can measure. Not in combat (the game won't allow it then).
+function Plates.Fix()
+	local say = ns.Print or print
+	if inCombat() then
+		say("RCRotations: can't restart nameplates in combat, try again after.")
+		return false
+	end
+	lastKickAt = -1e9
+	Plates.Kick("by hand")
+	say("RCRotations: nameplates restarted (distance set to 60, enemy plates off and on).")
+	return true
+end
+
+function Plates.CheckMissing(unit)
+	if missingPlate(unit) then
+		return Plates.Kick(unit)
+	end
+	return false
+end
+
 frame:SetScript("OnEvent", function(_, event, unit)
+	if event == "PLAYER_TARGET_CHANGED" or event == "UPDATE_MOUSEOVER_UNIT" then
+		-- give the game a moment to hand the plate out first
+		local which = event == "PLAYER_TARGET_CHANGED" and "target" or "mouseover"
+		if C_Timer and C_Timer.After then
+			C_Timer.After(0.5, function()
+				pcall(Plates.CheckMissing, which)
+			end)
+		else
+			pcall(Plates.CheckMissing, which)
+		end
+		return
+	end
+	if event == "CVAR_UPDATE" then
+		local name = type(unit) == "string" and unit:lower() or ""
+		if name == "nameplatemaxdistance" or name == "nameplateshowenemies" or name == "" then
+			if C_Timer and C_Timer.After then
+				if not reassertAt then
+					reassertAt = true
+					C_Timer.After(1, reassert)
+				end
+			else
+				reassert()
+			end
+		end
+		return
+	end
+	if event == "NAME_PLATE_UNIT_REMOVED" then
+		if type(C_NamePlate) == "table" and C_NamePlate.GetNamePlateForUnit then
+			local ok, plate = pcall(C_NamePlate.GetNamePlateForUnit, unit)
+			if ok and plate then
+				pcall(clearPlate, plate)
+			end
+		end
+		return
+	end
+	if event == "UNIT_HEALTH" or event == "UNIT_FLAGS" then
+		-- a mob on a plate died (or changed sides): recolor its name, drop its yards
+		if type(unit) ~= "string" or secret(unit) or not unit:find("^nameplate") then
+			return
+		end
+		if type(C_NamePlate) == "table" and C_NamePlate.GetNamePlateForUnit then
+			local ok, plate = pcall(C_NamePlate.GetNamePlateForUnit, unit)
+			if ok and type(plate) == "table" and plate.rcrName and plate.rcrName:IsShown() then
+				local r, g, b = nameColor(unit)
+				pcall(plate.rcrName.SetTextColor, plate.rcrName, r, g, b)
+				if isDead(unit) and plate.rcrYards then
+					plate.rcrYards:Hide()
+				end
+			end
+		end
+		return
+	end
 	if event == "NAME_PLATE_UNIT_ADDED" then
 		if type(C_NamePlate) == "table" and C_NamePlate.GetNamePlateForUnit then
 			local ok, plate = pcall(C_NamePlate.GetNamePlateForUnit, unit)
@@ -1003,6 +1255,14 @@ frame:SetScript("OnEvent", function(_, event, unit)
 	end
 	if event == "PLAYER_ENTERING_WORLD" or pending then
 		Plates.Apply()
+	end
+	if event == "PLAYER_ENTERING_WORLD" and C_Timer and C_Timer.After then
+		C_Timer.After(5, function()
+			reassert(true)
+		end)
+		C_Timer.After(15, function()
+			reassert(true)
+		end)
 	end
 	if event == "PLAYER_ENTERING_WORLD" and ns.db and not ns.db.platesTip and Plates.Blind() and ns.Print then
 		ns.db.platesTip = true

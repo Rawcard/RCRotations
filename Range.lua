@@ -757,6 +757,16 @@ function R.RefreshPlates()
 		if type(plate) == "table" then
 			local unit = on and plateUnit(plate)
 			local hostile = unit and canAttack(unit)
+			-- no yards on the dead (or once the game takes the plate away)
+			if hostile and ns.Plates and ns.Plates.IsDead and ns.Plates.IsDead(unit) then
+				hostile = false
+			end
+			if hostile and UnitExists then
+				local okE, exists = pcall(UnitExists, unit)
+				if okE and not (issecretvalue and issecretvalue(exists)) and not exists then
+					hostile = false
+				end
+			end
 			if hostile then
 				local fs = plateText(plate)
 				placeYards(plate, fs)

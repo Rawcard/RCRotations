@@ -2,6 +2,17 @@
 local addonName, ns = ...
 ns.CHANGELOG = {
 	{
+		version = "1.5.41",
+		items = {
+			"Shaman: Fire Nova is only suggested with a fire totem down (it sets your fire totem off, so without one it can't be cast). The levelling rotations now drop a Searing Totem when no fire totem is down, so Fire Nova has something to set off.",
+			"Name-only plates: when the game takes a plate away (a mob died, the plate is reused for a herb), the enemy name and the yards readout go with it at once. They stayed at full brightness while the plate faded and shrank, and the yards could flash over a herb.",
+			"A dead mob's name turns grey instead of staying red, and it shows no yards.",
+			"Enemy names from 60 yards again: when another addon (ElvUI's nameplate distance, say) sets the nameplate distance back to 20, RCRotations puts it back to 60 (out of combat). And a few seconds after you log in it sets it again even if it already reads 60: the game could keep the value from the loading screen without using it (plates came in at 20 yards).",
+			"Now and then WoW Forever stopped handing out enemy plates past 10-20 yards although the setting read 60. RCRotations now notices: an enemy you target or hover, alive, within ~30 yards and without a plate restarts the plates (distance set again, enemy plates off and on). Out of combat, at most once every 30 seconds.",
+			"/rcr platedist: the nameplate settings and every plate the game has handed out, with how far each one is and whether its name and yards show.",
+		},
+	},
+	{
 		version = "1.5.40",
 		items = {
 			"Fixed \"script ran too long\" (Glow.lua) for good: every time your bars changed, the addon looked through every frame in the UI for other addons' buttons, in one go (ElvUI makes thousands). A bar change now only rescans the buttons it knows, and the full search goes 2 ms at a time over several frames.",
@@ -14,15 +25,6 @@ ns.CHANGELOG = {
 		version = "1.5.39",
 		items = {
 			"Fixed \"script ran too long\" (Glow.lua) with macros on your bars: the spells a macro names are looked up once and remembered, instead of on every bar scan. Looking spells up by name can be slow on WoW Forever, and Class Macros put a lot of them on bars.",
-		},
-	},
-	{
-		version = "1.5.38",
-		items = {
-			"Paladin: Retribution Aura (or any aura) no longer comes back as \"missing\" in combat. WoW Forever shows some of your buffs in combat and hides others; one hidden buff now means the reminders wait instead of trusting the visible ones.",
-			"Paladin with no enemy targeted: the icon shows what you'll press first (Judgement with a seal up, the seal without one) instead of going blank.",
-			"Fixed: in combat, none of your casts were being noted since 1.5.36 (a check of who a buff went to tripped over the target name WoW Forever hides). So Judgement always looked ready and the seal twist never swapped to Righteousness, Retribution Aura and other buffs came back as missing, and cooldowns weren't counted. Each thing the addon notes about a cast now also runs on its own, so one error can't stop the rest again (/rcr casts shows any that happen).",
-			"/rcr why on a seal twist rotation shows what the swap to Righteousness waits on: Command echoes, when Judgement is back, your next swing and the GCD. /rcr casts lists your last casts as the game reported them.",
 		},
 	},
 }

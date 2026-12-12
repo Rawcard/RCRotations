@@ -1,4 +1,23 @@
-1.5.40
+1.5.41
+
+# 1.5.41
+- Shaman: Fire Nova is only suggested with a fire totem down (it sets your fire totem
+  off, so without one it can't be cast). The levelling rotations now drop a Searing Totem
+  when no fire totem is down, so Fire Nova has something to set off.
+- Name-only plates: when the game takes a plate away (a mob died, the plate is reused for a
+  herb), the enemy name and the yards readout go with it at once. They stayed at full
+  brightness while the plate faded and shrank, and the yards could flash over a herb.
+- A dead mob's name turns grey instead of staying red, and it shows no yards.
+- Enemy names from 60 yards again: when another addon (ElvUI's nameplate distance, say) sets
+  the nameplate distance back to 20, RCRotations puts it back to 60 (out of combat). And a few
+  seconds after you log in it sets it again even if it already reads 60: the game could keep
+  the value from the loading screen without using it (plates came in at 20 yards).
+- Now and then WoW Forever stopped handing out enemy plates past 10-20 yards although the
+  setting read 60. RCRotations now notices: an enemy you target or hover, alive, within ~30
+  yards and without a plate restarts the plates (distance set again, enemy plates off and on).
+  Out of combat, at most once every 30 seconds.
+- /rcr platedist: the nameplate settings and every plate the game has handed out, with how far
+  each one is and whether its name and yards show.
 
 # 1.5.40
 - Fixed "script ran too long" (Glow.lua) for good: every time your bars changed, the addon

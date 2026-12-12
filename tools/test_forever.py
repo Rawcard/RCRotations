@@ -1420,6 +1420,48 @@ if CLASS_FILE == "PALADIN" then
 	if ns.API.InvalidateSpells then pcall(ns.API.InvalidateSpells, true) end
 end
 
+-- Shaman: Fire Nova sets off your fire totem, so no totem down = no Fire Nova;
+-- the levelling rotations drop a Searing Totem first
+if CLASS_FILE == "SHAMAN" then
+	local Sim = ns.Sim
+	local savedK, wasTotem = KNOWN, GetTotemInfo
+	KNOWN = { [408341] = true, [10438] = true, [403] = true }
+	if ns.API.InvalidateSpells then pcall(ns.API.InvalidateSpells, true) end
+	ns.API.RebuildSpellBookIndex(true)
+	TARGET = true
+	local fireDown = false
+	GetTotemInfo = function(slot)
+		if slot == 1 and fireDown then return true, "Searing Totem", NOW - 5, 55 end
+		return false, "", 0, 0
+	end
+	local rot = { name = "fire nova test", list = {
+		{ id = 408341 },
+		{ c = { k = "cmp", op = "==", v = { { k = "totemRemainingTime", slot = 1 }, 0 } }, id = 10438 },
+		{ id = 403 },
+	} }
+	NOW = NOW + 20
+	local q = Sim.BuildQueue(rot)
+	for _, id in ipairs(q or {}) do assert(id ~= 408341, "no fire totem down: Fire Nova not suggested") end
+	assert(q and q[1] == 10438, "no fire totem down: Searing Totem first (got " .. tostring(q and q[1]) .. ")")
+	fireDown = true
+	NOW = NOW + 1
+	q = Sim.BuildQueue(rot)
+	assert(q and q[1] == 408341, "fire totem down: Fire Nova (got " .. tostring(q and q[1]) .. ")")
+	-- the levelling rotations put the Searing Totem line before Fire Nova
+	for _, r in ipairs(ns.SimData.specs.SHAMAN[0]) do
+		if r.levelling then
+			local totemAt, novaAt
+			for i, it in ipairs(r.list) do
+				if it.id == 10438 and not totemAt then totemAt = i end
+				if it.id == 408345 and not novaAt then novaAt = i end
+			end
+			assert(totemAt and novaAt and totemAt < novaAt, r.name .. ": Searing Totem before Fire Nova")
+		end
+	end
+	KNOWN, GetTotemInfo = savedK, wasTotem
+	if ns.API.InvalidateSpells then pcall(ns.API.InvalidateSpells, true) end
+end
+
 -- Seal twist tracker: hidden with no seal up, and with the HUD when idle
 if CLASS_FILE == "PALADIN" then
 	local P = ns.Spell.Paladin

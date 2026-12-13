@@ -68,6 +68,33 @@ test("single-version installs (WoW Forever): AddOns right in the game folder", (
   fs.rmSync(fr, { recursive: true, force: true });
 });
 
+test("finds WoW installs by itself (Forever first when RCRotations is in it)", () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "drive-"));
+  // a Battle.net install without RCRotations, and WoW Forever with it, one level down
+  fs.mkdirSync(path.join(base, "World of Warcraft", "_classic_era_", "Interface", "AddOns"), { recursive: true });
+  fs.mkdirSync(path.join(base, "WoW Forever", "Game", "Interface", "AddOns", "RCRotations"), { recursive: true });
+  fs.mkdirSync(path.join(base, "Steam", "Interface", "AddOns"), { recursive: true }); // name doesn't look like WoW
+  const found = wow.findInstalls([base, path.join(base, "missing")]);
+  assert.deepStrictEqual(found, [path.join(base, "WoW Forever", "Game"), path.join(base, "World of Warcraft")]);
+  assert.deepStrictEqual(wow.findInstalls([path.join(base, "missing")]), []);
+  fs.rmSync(base, { recursive: true, force: true });
+});
+test("the Forever rotations are the ones the addon uses", () => {
+  const data = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", "rotations.json"), "utf8"));
+  const names = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", "names.json"), "utf8"));
+  const fr = data.rotations.filter((r) => r.game === "forever");
+  const groups = new Set(fr.map((r) => r.group));
+  assert.deepStrictEqual([...groups].sort(), ["endgame", "levelling", "starter"]);
+  assert.ok(fr.some((r) => r.token === "SHAMAN" && r.name === "Enhancement (levelling)"), "levelling rotations listed");
+  assert.ok(fr.some((r) => r.token === "PALADIN" && /Unsealed Wrath/.test(r.name)), "WoWSims Forever end-game listed");
+  assert.ok(!fr.some((r) => /^Forever Rotation:/.test(r.name)), "the old Forever Rotation lists are gone");
+  for (const r of fr) {
+    assert.strictEqual(r.specIndex, 0);
+    const ids = JSON.stringify(r.rotation).match(/"spellId":(\d+)/g) || [];
+    for (const m of ids) { const id = m.split(":")[1]; assert.ok(names.spells[id], r.name + ": no name for spell " + id); }
+  }
+});
+
 fs.rmSync(root, { recursive: true, force: true });
 if (failed) { console.log(failed + " FAILED"); process.exit(1); }
 console.log("ALL PASS");

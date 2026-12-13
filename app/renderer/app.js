@@ -18,6 +18,14 @@
   const OPS = { OpLt: "<", OpLe: "≤", OpGt: ">", OpGe: "≥", OpEq: "=", OpNe: "≠" };
   const MATH = { OpAdd: "+", OpSub: "−", OpMul: "×", OpDiv: "÷" };
   let ROTS = [], NAMES = { spells: {}, items: {} }, SAVED = [], current = null, work = null, cls = null;
+  // which game's rotations the library shows: "forever" or "mop"
+  let GAME = "forever";
+  const gameOf = (r) => (r && r.game === "forever" ? "forever" : "mop");
+  const GROUPS = [
+    ["starter", "Starter (levels 1-9)", "Every class uses this until your first talent point."],
+    ["levelling", "Levelling (10-59)", "Auto picks the one for the talent tree you put the most points in."],
+    ["endgame", "End game (60)", "WoWSims rotations, for level 60."],
+  ];
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -43,8 +51,9 @@
   }
   function idLink(ref) {
     const n = esc(idName(ref));
-    if (ref && ref.spellId) return `<a href="https://www.wowhead.com/mop-classic/spell=${ref.spellId}" target="_blank" rel="noopener">${n}</a>`;
-    if (ref && ref.itemId) return `<a href="https://www.wowhead.com/mop-classic/item=${ref.itemId}" target="_blank" rel="noopener">${n}</a>`;
+    const site = current && gameOf(current) === "forever" ? "forever" : "mop-classic";
+    if (ref && ref.spellId) return `<a href="https://www.wowhead.com/${site}/spell=${ref.spellId}" target="_blank" rel="noopener">${n}</a>`;
+    if (ref && ref.itemId) return `<a href="https://www.wowhead.com/${site}/item=${ref.itemId}" target="_blank" rel="noopener">${n}</a>`;
     return n;
   }
   const unitPre = (u) => (u && u.type && u.type !== "Self" && u.type !== "Player") ? (u.type === "CurrentTarget" || u.type === "Target" ? "target " : u.type.toLowerCase() + " ") : "";
@@ -108,6 +117,24 @@
       case "gcdTimeToReady": return "GCD left";
       case "unitIsMoving": return "moving";
       case "bossCurrentTarget": return "boss is targeting me";
+      case "totemRemainingTime": return String(b.totemType || "Fire").replace(/^TotemType/, "").toLowerCase() + " totem time left";
+      case "spellInRange": return idName(b.spellId) + " in range";
+      case "spellIsCasting": return "casting " + idName(b.spellId);
+      case "talentIsKnown": return "has talent " + idName(b.talentId);
+      case "talentRank": return idName(b.talentId) + " talent rank";
+      case "currentManaRegen": return "mana regen";
+      case "maxMana": return "max mana";
+      case "timeUntilTargetDies": return "time until target dies";
+      case "targetIsBleedImmune": return "target can't bleed";
+      case "targetIsMobType": return "target is " + String(b.mobType || "").replace(/^MobType/, "").toLowerCase();
+      case "autoTimeToNext": return "next auto attack in";
+      case "autoSwingTime": return "swing time";
+      case "autoTimeSinceLast": return "time since last swing";
+      case "dotIsActiveOnAllTargets": return idName(b.spellId) + " on every target";
+      case "auraIsActiveOnAnyTarget": return idName(b.auraId) + " on any target";
+      case "spellCurrentCost": return idName(b.spellId) + " cost";
+      case "spellFullCooldown": return idName(b.spellId) + " full cooldown";
+      case "warlockAssignedCurseIsActive": return "your curse on target";
       default: return words(k);
     }
   }
@@ -137,6 +164,7 @@
     $("wowPath").textContent = state.root || "No WoW folder chosen yet";
     $("wowBtn").textContent = state.root ? "Change WoW folder" : "Choose WoW folder";
     if (state.error) toast(state.error);
+    if (state.auto) toast("Found your WoW folder: " + state.auto);
     if (!state.root) { $("flavors").innerHTML = ""; return; }
     if (!state.flavors.length) { $("flavors").innerHTML = '<span class="status warn">No game versions found in that folder.</span>'; return; }
     $("flavors").innerHTML = '<span class="label">Save to</span>' + state.flavors.map((f) =>
@@ -149,19 +177,39 @@
   });
 
   // ---------------------------------------------------------------- library
+  function renderGame() {
+    for (const b of document.querySelectorAll("#gameSeg [data-game]")) b.setAttribute("aria-pressed", String(b.dataset.game === GAME));
+  }
+  function setGame(g) {
+    GAME = g; store.set("game", g); renderGame();
+    const classes = [...new Set(ROTS.filter((r) => gameOf(r) === GAME).map((r) => r.cls))];
+    if (!classes.includes(cls)) cls = classes[0];
+    renderChips(); renderList();
+  }
+  $("gameSeg").addEventListener("click", (e) => { const b = e.target.closest("[data-game]"); if (b) setGame(b.dataset.game); });
   function renderChips() {
-    const classes = [...new Set(ROTS.map((r) => r.cls))];
+    const classes = [...new Set(ROTS.filter((r) => gameOf(r) === GAME).map((r) => r.cls))];
     $("classChips").innerHTML = classes.map((c) => `<button class="chip" data-c="${c}" aria-pressed="${c === cls}"><i style="background:${CLASS[c] ? CLASS[c][1] : "#999"}"></i>${esc(CLASS[c] ? CLASS[c][0] : c)}</button>`).join("");
   }
   function renderList() {
     const mine = store.get("mine") || [];
-    const show = ROTS.map((r, i) => ({ r, i })).filter((x) => x.r.cls === cls);
-    const specs = [...new Set(show.map((x) => x.r.spec))];
-    let html = specs.map((s) => `<div class="spec"><h3>${esc(pretty(s))}</h3>${show.filter((x) => x.r.spec === s).map((x) => {
+    const show = ROTS.map((r, i) => ({ r, i })).filter((x) => x.r.cls === cls && gameOf(x.r) === GAME);
+    const button = (x) => {
       const edited = store.get("edit:" + x.r.file);
       return `<button class="rot" data-i="${x.i}" aria-current="${!!current && current.file === x.r.file}"><span>${esc(x.r.name)}</span>${edited ? '<span class="tag">edited</span>' : ""}</button>`;
-    }).join("")}</div>`).join("");
-    const mineHere = mine.map((m, j) => ({ m, j })).filter((x) => x.m.cls === cls);
+    };
+    let html;
+    if (GAME === "forever") {
+      // starter, levelling, end game: the same split as the addon's rotation menu
+      html = GROUPS.map(([g, title, tip]) => {
+        const here = show.filter((x) => (x.r.group || "endgame") === g);
+        return here.length ? `<div class="spec"><h3 title="${esc(tip)}">${esc(title)}</h3>${here.map(button).join("")}</div>` : "";
+      }).join("");
+    } else {
+      const specs = [...new Set(show.map((x) => x.r.spec))];
+      html = specs.map((s) => `<div class="spec"><h3>${esc(pretty(s))}</h3>${show.filter((x) => x.r.spec === s).map(button).join("")}</div>`).join("");
+    }
+    const mineHere = mine.map((m, j) => ({ m, j })).filter((x) => x.m.cls === cls && gameOf(x.m) === GAME);
     if (mineHere.length) html += `<div class="spec"><h3>Your exports</h3>${mineHere.map((x) => `<button class="rot" data-m="${x.j}" aria-current="${!!current && current.file === x.m.file}"><span>${esc(x.m.name)}</span><span class="tag">yours</span></button>`).join("")}</div>`;
     $("rotList").innerHTML = html || '<p class="sub">No rotations for this class.</p>';
   }
@@ -188,6 +236,7 @@
     current = rot;
     work = store.get("edit:" + rot.file) || clone(rot.rotation);
     store.set("last", rot.file);
+    if (gameOf(rot) !== GAME) { GAME = gameOf(rot); store.set("game", GAME); renderGame(); }
     if (rot.cls) { cls = rot.cls; renderChips(); }
     renderList(); renderMain();
   }
@@ -230,13 +279,14 @@
     const defName = current.mine ? current.name : "My " + current.name;
     $("main").innerHTML = `
       <div class="head">
-        <div><div class="sub">${esc(specLabel(current.token, current.specIndex))}</div><h2>${esc(current.name)}</h2><div class="sub">${n} lines, top to bottom. The first line whose condition passes is what RCRotations suggests.</div></div>
+        <div><div class="sub">${esc(specLabel(current.token, current.specIndex))}</div><h2>${esc(current.name)}</h2>${current.group === "levelling" ? '<div class="sub">A levelling rotation: spells you haven\'t learned yet are skipped in game.</div>' : ""}<div class="sub">${n} lines, top to bottom. The first line whose condition passes is what RCRotations suggests.</div></div>
         <div class="actions">
           <button class="btn primary" id="saveBtn">Save to WoW</button>
           <button class="btn" id="copyBtn">Copy for /rcr import</button>
           <button class="btn danger" id="resetBtn" ${edited && !current.mine ? "" : "hidden"}>Reset to original</button>
         </div>
       </div>
+      <div class="nextstep" id="nextStep" hidden></div>
       <div class="savepanel" id="savePanel" hidden>
         <div class="row"><label for="saveName" class="label">Name in game</label>
         <input type="text" id="saveName" maxlength="40" value="${esc(defName)}">
@@ -258,7 +308,14 @@
       if (!name) { $("saveMsg").innerHTML = '<span class="err">Give it a name.</span>'; return; }
       const res = await window.rc.savePut({ token: current.token, specIndex: current.specIndex, name, rotation: exportRotation() });
       if (res.saved) { SAVED = res.saved; renderSaved(); }
-      if (res.ok) { $("savePanel").hidden = true; toast("Saved \"" + name + "\". Type /reload in game, then pick it with /rcr apl."); }
+      if (res.ok) {
+        $("savePanel").hidden = true;
+        $("nextStep").hidden = false;
+        $("nextStep").innerHTML = `<b>Saved "${esc(name)}".</b> Next, in game: type <code>/reload</code>. With the rotation on <b>Auto</b>, RCRotations uses
+          <b>${esc(name)} (Workshop)</b> straight away for your ${esc(specLabel(current.token, current.specIndex).split(" · ")[0])}. Saved more than one?
+          Auto uses the first in the "Saved to WoW" list; pick another with <code>/rcr apl</code>.`;
+        toast("Saved \"" + name + "\". /reload in game to use it.");
+      }
       else $("saveMsg").innerHTML = `<span class="err">${esc(res.error || "Couldn't save.")}</span>` + (res.saved ? ' <span class="sub">It\'s kept in the app; it goes into WoW once the folder is set.</span>' : "");
     };
     $("copyBtn").onclick = async () => {
@@ -315,7 +372,9 @@
   });
 
   // ---------------------------------------------------------------- your own export
-  $("pasteSpec").innerHTML = Object.keys(SPECS).map((c) => SPECS[c].map((s, i) => `<option value="${c}|${i + 1}">${esc(CLASS[c][0] + " · " + pretty(s))}</option>`).join("")).join("");
+  const FOREVER_CLASSES = ["druid", "hunter", "mage", "paladin", "priest", "rogue", "shaman", "warlock", "warrior"];
+  $("pasteSpec").innerHTML = FOREVER_CLASSES.map((c) => `<option value="${c}|0">${esc(CLASS[c][0] + " · WoW Forever")}</option>`).join("")
+    + Object.keys(SPECS).map((c) => SPECS[c].map((s, i) => `<option value="${c}|${i + 1}">${esc(CLASS[c][0] + " · MoP " + pretty(s))}</option>`).join("")).join("");
   function findRotation(d) {
     if (!d || typeof d !== "object") return null;
     if (Array.isArray(d.priorityList)) return d;
@@ -344,7 +403,8 @@
     const [c, idx] = $("pasteSpec").value.split("|");
     const name = $("pasteName").value.trim() || "My rotation";
     const mine = store.get("mine") || [];
-    const item = { mine: true, cls: c, spec: SPECS[c][+idx - 1], token: CLASS[c][2], specIndex: +idx, name, file: "mine/" + Date.now(), rotation: r };
+    const forever = +idx === 0;
+    const item = { mine: true, cls: c, spec: forever ? "forever" : SPECS[c][+idx - 1], game: forever ? "forever" : undefined, token: CLASS[c][2], specIndex: +idx, name, file: "mine/" + Date.now(), rotation: r };
     mine.push(item); store.set("mine", mine);
     $("pasteText").value = ""; msg.innerHTML = '<span class="okmsg">Opened. It\'s under "Your exports" for that class.</span>';
     open(item);
@@ -364,9 +424,20 @@
     dl.innerHTML = Object.entries(NAMES.spells).sort((a, b) => a[1].localeCompare(b[1])).map(([id, nm]) => `<option value="${esc(nm)}">${id}</option>`).join("");
     document.body.appendChild(dl);
     if (!ROTS.length) { $("main").innerHTML = '<p class="err">No rotations could be loaded. Check your internet connection and restart the app.</p>'; return; }
+    // WoW Forever first, unless you last worked on a MoP rotation
+    GAME = store.get("game") || "forever";
+    if (!ROTS.some((r) => gameOf(r) === GAME)) GAME = gameOf(ROTS[0]);
+    renderGame();
     const last = store.get("last");
-    const start = ROTS.find((x) => x.file === last) || ROTS[0];
+    const start = ROTS.find((x) => x.file === last && gameOf(x) === GAME)
+      || ROTS.find((x) => gameOf(x) === GAME && x.group === "levelling") || ROTS.find((x) => gameOf(x) === GAME) || ROTS[0];
     cls = start.cls; renderChips(); open(start);
+    window.rc.checkUpdate().then((u) => {
+      if (!u || !u.newer) return;
+      const bar = $("updateBar");
+      bar.innerHTML = `A new Workshop is out: <b>${esc(u.newer)}</b> (you have ${esc(u.mine)}). <a href="${esc(u.url)}" target="_blank" rel="noopener">Download it</a>, close this one, then run the new one.`;
+      bar.hidden = false;
+    }).catch(() => {});
     window.RCW = {
       rots: () => ROTS, names: () => NAMES, CLASS, SPECS, esc, toast, pretty, specLabel,
       setSaved: (list) => { SAVED = list; renderSaved(); },

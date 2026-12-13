@@ -63,6 +63,53 @@ function detectFlavors(root) {
   return list;
 }
 
+// Look for WoW installs without asking: each base folder and the folders right
+// inside it whose names look like a WoW install (World of Warcraft, WoW
+// Forever...). Installs with RCRotations come first. Returns WoW folder paths.
+const LOOKS_LIKE_WOW = /warcraft|\bwow|forever|camelot/i;
+function findInstalls(bases) {
+  const seen = new Set(), found = [];
+  const consider = (dir) => {
+    const root = normalizeRoot(dir);
+    if (!root || seen.has(root)) return;
+    seen.add(root);
+    const flavors = detectFlavors(root);
+    if (flavors.length) found.push({ root, hasAddon: flavors.some((f) => f.hasAddon) });
+  };
+  for (const base of bases || []) {
+    if (!isDir(base)) continue;
+    let names = [];
+    try { names = fs.readdirSync(base); } catch (e) { continue; }
+    for (const n of names) {
+      if (!LOOKS_LIKE_WOW.test(n)) continue;
+      const dir = path.join(base, n);
+      if (!isDir(dir)) continue;
+      consider(dir);
+      // a launcher folder with the game one level down (WoW Forever\Game...)
+      let inner = [];
+      try { inner = fs.readdirSync(dir); } catch (e) { inner = []; }
+      for (const m of inner) {
+        const sub = path.join(dir, m);
+        if (isDir(path.join(sub, "Interface", "AddOns"))) consider(sub);
+      }
+    }
+  }
+  found.sort((a, b) => (b.hasAddon ? 1 : 0) - (a.hasAddon ? 1 : 0));
+  return found.map((f) => f.root);
+}
+
+// Where WoW usually is on Windows: every drive's root, Program Files, Games,
+// and your own folder.
+function windowsBases(home) {
+  const out = [];
+  for (const d of "CDEFGHIJ") {
+    const r = d + ":\\";
+    out.push(r, r + "Program Files (x86)", r + "Program Files", r + "Games", r + "Program Files (x86)\\Games", r + "Program Files\\Games");
+  }
+  if (home) out.push(home, path.join(home, "Games"), path.join(home, "Desktop"), path.join(home, "Documents"));
+  return out;
+}
+
 // Lua long string that can't be closed by the content.
 function luaLong(s) {
   let n = 0;
@@ -143,4 +190,4 @@ function writeCompanion(root, flavors, entries) {
   return results;
 }
 
-module.exports = { ADDON, normalizeRoot, detectFlavors, buildLua, buildToc, luaLong, luaString, writeCompanion, validEntry };
+module.exports = { ADDON, normalizeRoot, detectFlavors, findInstalls, windowsBases, buildLua, buildToc, luaLong, luaString, writeCompanion, validEntry };

@@ -81,7 +81,7 @@ SOURCES = [
     # Priest
     {"file": "priest/dps/builds/testing.build.json", "name": "Shadow", "role": "damage", "talents": "build",
      "moved": ("priest/dps/defaults.json", ("defaults", "priest/dps"))},
-    {"file": "priest/dps/builds/smite_testing.build.json", "name": "Smite", "role": "damage", "talents": "build"},
+    # (Smite: WoWSims removed it in December 2026; "Smite (levelling)" has its own list)
     # Rogue
     {"file": "rogue/dps/apls/default.apl.json", "name": "Rogue", "role": "damage", "talents": None},
     # Shaman

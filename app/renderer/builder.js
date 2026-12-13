@@ -95,7 +95,14 @@
       Object.values(a).forEach(walk);
     };
     W.rots().filter((r) => r.token === token && r.specIndex === idx).forEach((r) => walk(r.rotation));
-    const list = [...found.entries()].map(([id, channel]) => ({ id, channel }));
+    let list = [...found.entries()].map(([id, channel]) => ({ id, channel }));
+    // WoW Forever: ranks of one spell share a name, and in game any rank means
+    // the one you know, so list each spell once
+    if (idx === 0) {
+      const byName = new Map();
+      list.forEach((p) => { if (!byName.has(nameOf(p.id))) byName.set(nameOf(p.id), p); });
+      list = [...byName.values()];
+    }
     const count = {};
     list.forEach((p) => { count[nameOf(p.id)] = (count[nameOf(p.id)] || 0) + 1; });
     list.forEach((p) => { p.label = count[nameOf(p.id)] > 1 ? nameOf(p.id) + " (" + p.id + ")" : nameOf(p.id); });
@@ -124,13 +131,12 @@
 
   // ---------------------------------------------------------------- render
   function specOptions(selected) {
-    // MoP specs, plus "WoW Forever" (no specs; spec 0) for classes Forever has.
-    const forever = new Set(W.rots().filter((r) => r.specIndex === 0).map((r) => r.cls));
-    return Object.keys(W.SPECS).map((c) => {
-      const opts = W.SPECS[c].map((s, i) => [W.CLASS[c][2] + "|" + (i + 1) + "|" + c, W.CLASS[c][0] + " · " + W.pretty(s)]);
-      if (forever.has(c)) opts.push([W.CLASS[c][2] + "|0|" + c, W.CLASS[c][0] + " · WoW Forever"]);
-      return opts.map(([v, label]) => `<option value="${v}" ${selected === v ? "selected" : ""}>${W.esc(label)}</option>`).join("");
-    }).join("");
+    // WoW Forever classes first (no specs; spec 0), then the MoP Classic specs.
+    const forever = [...new Set(W.rots().filter((r) => r.specIndex === 0).map((r) => r.cls))];
+    const opt = ([v, label]) => `<option value="${v}" ${selected === v ? "selected" : ""}>${W.esc(label)}</option>`;
+    const fo = forever.map((c) => opt([W.CLASS[c][2] + "|0|" + c, W.CLASS[c][0]]));
+    const mop = Object.keys(W.SPECS).map((c) => W.SPECS[c].map((s, i) => opt([W.CLASS[c][2] + "|" + (i + 1) + "|" + c, W.CLASS[c][0] + " · " + W.pretty(s)])).join(""));
+    return `<optgroup label="WoW Forever">${fo.join("")}</optgroup><optgroup label="MoP Classic">${mop.join("")}</optgroup>`;
   }
   function render() {
     const e = W.esc;
@@ -145,7 +151,7 @@
         <input type="text" id="bSearch" placeholder="Search spells" aria-label="Search spells">
         <div class="spells" id="bSpells">${palette.map((p) => `<div class="spellchip" draggable="true" data-sp="${p.id}" data-ch="${p.channel ? 1 : 0}"><span>${e(p.label)}</span><button data-add="${p.id}" data-ch="${p.channel ? 1 : 0}" aria-label="Add ${e(p.label)}" title="Add to the bottom">+</button></div>`).join("") || '<p class="sub">No spells known for this spec yet. Add one by name or ID below.</p>'}</div>
         <div class="row"><input type="text" id="bOther" list="spellNames" placeholder="Other spell (name or ID)" aria-label="Other spell"><button class="btn" id="bOtherAdd">Add</button></div>
-        <p class="sub">Drag spells into the rotation, or click +. Spells come from the rotations for this spec (WoWSims, or the Forever Rotation lists for WoW Forever).</p>
+        <p class="sub">Drag spells into the rotation, or click +. Spells come from the rotations for this spec (WoWSims, plus RCRotations' starter and levelling rotations for WoW Forever).</p>
       </aside>
       <div class="canvas">
         <div class="head">
@@ -320,7 +326,7 @@
   document.addEventListener("rcw-ready", () => {
     W = window.RCW;
     const builds = store.get("builds") || [];
-    build = builds.find((b) => b.id === store.get("buildLast")) || builds[builds.length - 1] || newBuild("WARLOCK", 2, "warlock");
+    build = builds.find((b) => b.id === store.get("buildLast")) || builds[builds.length - 1] || newBuild("SHAMAN", 0, "shaman");
     if (store.get("tab") === "build") showTab("build");
   });
   window.RCBuilder = { compile: () => compile(), compileCond };

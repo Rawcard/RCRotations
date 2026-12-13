@@ -48,7 +48,9 @@ jobs:
           name: RCRotations-Workshop
           path: app/dist/*.exe
 
+      # Test builds (run on another branch) stop at the artifact above.
       - name: Update the Workshop download page
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/app-v')
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash

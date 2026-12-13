@@ -87,7 +87,8 @@ SOURCES = [
     # Shaman
     {"file": "shaman/elemental/builds/default.build.json", "name": "Elemental", "role": "caster", "talents": "build",
      "moved": ("shaman/elemental/defaults.json", ("defaults", "shaman/elemental"))},
-    {"file": "shaman/enhancement/builds/default.build.json", "name": "Enhancement", "role": "melee", "talents": "build"},
+    {"file": "shaman/enhancement/builds/default.build.json", "name": "Enhancement", "role": "melee", "talents": "build",
+     "moved": ("shaman/enhancement/defaults.json", ("defaults", "shaman/enhancement"))},
     # Warlock
     {"file": "warlock/dps/builds/aff_wrack.build.json", "name": "Affliction (Wrack)", "role": "damage", "talents": "build"},
     {"file": "warlock/dps/builds/demo_fire_brand.build.json", "name": "Demonology (Fire Brand)", "role": "damage", "talents": "build"},

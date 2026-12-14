@@ -3,6 +3,7 @@ const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("rc", {
   loadData: () => ipcRenderer.invoke("data:load"),
+  checkUpdate: () => ipcRenderer.invoke("app:update"),
   wowState: () => ipcRenderer.invoke("wow:state"),
   chooseWow: () => ipcRenderer.invoke("wow:choose"),
   setFlavors: (list) => ipcRenderer.invoke("wow:setFlavors", list),

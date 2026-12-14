@@ -2,7 +2,7 @@
 local addonName, ns = ...
 ns.CHANGELOG = {
 	{
-		version = "1.5.42",
+		version = "1.5.43",
 		items = {
 			"Battlegrounds: Lightning Shield (and other buffs you cast on yourself) is no longer reminded nonstop. WoW Forever can give addons an empty buff list in a battleground even out of combat; that now counts as hidden, and the buffs you cast are trusted instead.",
 		},

@@ -81,13 +81,14 @@ SOURCES = [
     # Priest
     {"file": "priest/dps/builds/testing.build.json", "name": "Shadow", "role": "damage", "talents": "build",
      "moved": ("priest/dps/defaults.json", ("defaults", "priest/dps"))},
-    {"file": "priest/dps/builds/smite_testing.build.json", "name": "Smite", "role": "damage", "talents": "build"},
+    # (Smite: WoWSims removed it in December 2026; "Smite (levelling)" has its own list)
     # Rogue
     {"file": "rogue/dps/apls/default.apl.json", "name": "Rogue", "role": "damage", "talents": None},
     # Shaman
     {"file": "shaman/elemental/builds/default.build.json", "name": "Elemental", "role": "caster", "talents": "build",
      "moved": ("shaman/elemental/defaults.json", ("defaults", "shaman/elemental"))},
-    {"file": "shaman/enhancement/builds/default.build.json", "name": "Enhancement", "role": "melee", "talents": "build"},
+    {"file": "shaman/enhancement/builds/default.build.json", "name": "Enhancement", "role": "melee", "talents": "build",
+     "moved": ("shaman/enhancement/defaults.json", ("defaults", "shaman/enhancement"))},
     # Warlock
     {"file": "warlock/dps/builds/aff_wrack.build.json", "name": "Affliction (Wrack)", "role": "damage", "talents": "build"},
     {"file": "warlock/dps/builds/demo_fire_brand.build.json", "name": "Demonology (Fire Brand)", "role": "damage", "talents": "build"},

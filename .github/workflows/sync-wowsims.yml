@@ -21,6 +21,8 @@ on:
       - "tools/forever_convert.py"
       - "tools/forever_export.sh"
       - "tools/build_workshop_data.py"
+      - "tools/forever_workshop.py"
+      - "SimData_Levelling.lua"
   schedule:
     - cron: "17 9 * * *" # daily, 09:17 UTC (3:17 am Alberta time)
   workflow_dispatch:
@@ -89,7 +91,7 @@ jobs:
           python3 tools/wowsims_convert.py --sims wowsims-mop --custom rotations/mists \
             --tuning rotations/tuning/mists.json --out SimData_Mists.lua --report sim-report.md --summary sim-summary.json
           pip install lupa
-          python3 tools/build_workshop_data.py --sims wowsims-mop --custom rotations/mists --out app/data
+          python3 tools/build_workshop_data.py --sims wowsims-mop --custom rotations/mists --forever-sims wowsims-forever --out app/data
           echo "SIMS_SHA=$(git -C wowsims-mop rev-parse --short=10 HEAD)" >> "$GITHUB_ENV"
 
       - name: Test

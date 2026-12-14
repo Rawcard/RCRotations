@@ -36,6 +36,7 @@ function download(url, timeoutMs) {
 async function loadData() {
   const bundled = (name) => readJSON(path.join(__dirname, "data", name), null);
   try {
+    if (process.env.RCW_BUNDLED) throw new Error("bundled data asked for (tests)");
     const [rot, names] = await Promise.all([download(DATA_URL + "rotations.json", 10000), download(DATA_URL + "names.json", 10000)]);
     const r = JSON.parse(rot), n = JSON.parse(names);
     if (!Array.isArray(r.rotations) || !r.rotations.length) throw new Error("empty");
@@ -56,12 +57,29 @@ function settings() { return readJSON(userFile("settings.json"), {}); }
 function saveSettings(s) { writeJSON(userFile("settings.json"), s); }
 function saved() { return readJSON(userFile("my-rotations.json"), []); }
 
+// First run: look for the WoW folder ourselves, once, so most players never
+// have to browse for it. (Change WoW folder still lets them pick another.)
+function autoFind() {
+  const s = settings();
+  if (s.wowRoot || s.autoTried) return null;
+  s.autoTried = true;
+  let found = [];
+  try {
+    const bases = process.platform === "win32" ? wow.windowsBases(app.getPath("home")) : [app.getPath("home")];
+    found = wow.findInstalls(bases);
+  } catch (e) { found = []; }
+  if (found[0]) s.wowRoot = found[0];
+  saveSettings(s);
+  return found[0] || null;
+}
+
 function wowState() {
+  const auto = autoFind();
   const s = settings();
   const root = s.wowRoot && wow.normalizeRoot(s.wowRoot);
   const flavors = root ? wow.detectFlavors(root) : [];
   const chosen = Array.isArray(s.flavors) ? s.flavors.filter((f) => flavors.some((x) => x.dir === f)) : flavors.filter((f) => f.hasAddon).map((f) => f.dir);
-  return { root, flavors, chosen };
+  return { root, flavors, chosen, auto: auto || undefined };
 }
 
 function writeAll() {
@@ -90,6 +108,23 @@ function createWindow() {
 }
 
 ipcMain.handle("data:load", () => loadData());
+// Is there a newer Workshop? The download page's title carries the version
+// ("RCRotations Workshop (Windows app) 1.3.0").
+const DOWNLOAD_PAGE = "https://github.com/Rawcard/RCRotations/releases/tag/workshop";
+function newer(a, b) {
+  const pa = String(a).split(".").map((x) => parseInt(x, 10) || 0), pb = String(b).split(".").map((x) => parseInt(x, 10) || 0);
+  for (let i = 0; i < 3; i++) { if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0); }
+  return false;
+}
+ipcMain.handle("app:update", async () => {
+  const mine = app.getVersion();
+  try {
+    const rel = JSON.parse(await download("https://api.github.com/repos/Rawcard/RCRotations/releases/tags/workshop", 8000));
+    const m = String(rel.name || "").match(/(\d+\.\d+\.\d+)\s*$/);
+    if (m && newer(m[1], mine)) return { newer: m[1], mine, url: DOWNLOAD_PAGE };
+  } catch (e) { /* offline: say nothing */ }
+  return { mine };
+});
 ipcMain.handle("wow:state", () => wowState());
 ipcMain.handle("wow:choose", async () => {
   const res = await dialog.showOpenDialog({ title: "Choose your World of Warcraft folder", properties: ["openDirectory"] });

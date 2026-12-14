@@ -137,3 +137,20 @@ select { font: 13px var(--body); color: var(--ink); background: var(--bg); borde
 .cond-row input[type=text] { width: 180px; }
 .cond-and { font: 600 11px var(--body); color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
 .addcond { justify-self: start; border: 0; background: transparent; color: var(--gold); font: 600 12.5px var(--body); cursor: pointer; padding: 2px 0; }
+
+/* Game switch (WoW Forever / MoP Classic): two halves of one control */
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; width: max-content; }
+.seg button { border: 0; background: transparent; color: var(--ink); font: 500 12.5px var(--body); padding: 5px 12px; cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--gold-soft); color: var(--ink); box-shadow: inset 0 -2px 0 var(--gold); }
+.seg button:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+/* Group headings carry a tip */
+.spec h3[title] { cursor: help; }
+/* After saving: what to do in game. Stays until you open another rotation. */
+.nextstep { border: 1px solid var(--ok); border-left-width: 4px; border-radius: 6px; padding: 10px 12px; font-size: 13.5px; line-height: 1.5; background: var(--panel); }
+.nextstep code { font-family: var(--mono); font-size: 12.5px; }
+/* New version banner */
+.update { margin: 0 0 12px; border: 1px solid var(--gold); background: var(--gold-soft); border-radius: 6px; padding: 8px 12px; font-size: 13.5px; }
+.update a { color: var(--gold); font-weight: 600; }
+/* "hidden" must win over the display rules above (the save panel showed all the time) */
+[hidden] { display: none !important; }

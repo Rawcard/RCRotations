@@ -799,7 +799,8 @@ import changelog_lua
 check(open(os.path.join(ROOT, "Changelog.lua"), encoding="utf-8").read() == changelog_lua.render(changelog_lua.parse(read("VERSION.txt"))),
       "Changelog.lua matches VERSION.txt (run tools/changelog_lua.py)")
 
-# WoW Forever: the built-in Forever Rotation lists are exported for the Workshop app
+# WoW Forever: the rotations the addon uses (starter, levelling, end game) are
+# exported for the Workshop app
 import build_workshop_data as bwd
 fr_rots, fr_names = bwd.forever_rotations(ROOT)
 check(len(fr_rots) >= 15 and all(r["specIndex"] == 0 and r["game"] == "forever" for r in fr_rots),
@@ -811,7 +812,11 @@ for r in fr_rots:
     if c.unsupported or skipped or not items:
         fr_bad.append(r["file"])
 check(not fr_bad, "every exported Forever list converts cleanly %s" % fr_bad)
-check(fr_names.get(407995) == "Mangle", "shared-ID Forever spells get their common name (%s)" % fr_names.get(407995))
+import json as _json
+_own = _json.load(open(os.path.join(ROOT, "tools", "fixtures", "forever_spell_names.json"), encoding="utf-8"))["ids"]
+check(fr_names.get(408345) == "Fire Nova" and all(fr_names.get(int(k)) == v for k, v in _own.items()),
+      "Forever spell names are WoW Forever's own (Fire Nova: %s)" % fr_names.get(408345))
+check({r["group"] for r in fr_rots} == {"starter", "levelling", "endgame"}, "Forever: starter, levelling and end-game rotations all exported")
 
 # ...and a Workshop rotation saved for Forever (spec 0) takes over from the built-in list
 L, ns = picker_world()

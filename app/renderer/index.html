@@ -10,10 +10,11 @@
 </head>
 <body>
 <div class="wrap">
+  <div class="update" id="updateBar" hidden></div>
   <header class="top">
     <span class="badge">RC</span>
     <h1>Rotations Workshop</h1>
-    <p class="lede">Pick a rotation, turn lines on or off, move them, then <b>Save to WoW</b>. Type <code>/reload</code> in game and it's in your rotation list.</p>
+    <p class="lede">Pick a rotation, turn lines on or off, move them, then <b>Save to WoW</b>. Type <code>/reload</code> in game and RCRotations uses it.</p>
   </header>
 
   <div class="bar">
@@ -34,6 +35,11 @@
 
   <div class="app" id="editorApp">
     <aside class="rail" aria-label="Rotation library">
+      <div class="label">Game</div>
+      <div class="seg" id="gameSeg" role="group" aria-label="Game">
+        <button data-game="forever" aria-pressed="true">WoW Forever</button>
+        <button data-game="mop" aria-pressed="false">MoP Classic</button>
+      </div>
       <div class="label">Class</div>
       <div class="chips" id="classChips"></div>
       <div class="list" id="rotList"><p class="sub">Loading rotations…</p></div>
@@ -59,7 +65,7 @@
     <main class="main" id="main"><p class="sub">Loading…</p></main>
   </div>
 
-  <p class="foot">Rotations from WoWSims MoP (MIT) and, for WoW Forever, the original Forever Rotation lists by Vohnka (MIT), refreshed from the RCRotations GitHub each time the app starts. RCRotations' own fixes (seals, curses, presences, Metamorphosis and the rest) apply in game on top of every rotation, so you don't add them here.</p>
+  <p class="foot">Rotations from WoWSims Forever and WoWSims MoP (MIT), plus RCRotations' own starter and levelling rotations for WoW Forever, the same ones the addon uses. They refresh from the RCRotations GitHub each time the app starts. RCRotations' own fixes (seals, curses, totems, forms and the rest) apply in game on top of every rotation, so you don't add them here.</p>
 </div>
 <div class="toast" id="toast" hidden></div>
 <script src="app.js"></script>

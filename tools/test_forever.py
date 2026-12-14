@@ -1420,6 +1420,38 @@ if CLASS_FILE == "PALADIN" then
 	if ns.API.InvalidateSpells then pcall(ns.API.InvalidateSpells, true) end
 end
 
+-- Shaman in a battleground: the game gives an empty buff list even out of
+-- combat; Lightning Shield (up, or just cast) must not be reminded nonstop
+if CLASS_FILE == "SHAMAN" then
+	local savedK, wasInst, wasAuras = KNOWN, IsInInstance, AURAS.player
+	KNOWN = { [324] = true, [403] = true }
+	if ns.API.InvalidateSpells then pcall(ns.API.InvalidateSpells, true) end
+	ns.API.RebuildSpellBookIndex(true)
+	COMBAT, AURAS_SECRET, TARGET = false, false, false
+	-- outside: Lightning Shield up and readable, no reminder
+	AURAS.player = { { spellId = 324, name = "Spell324", dur = 600, expires = NOW + 600 } }
+	NOW = NOW + 2
+	local function has(list, id) for _, x in ipairs(list) do if x == id then return true end end return false end
+	assert(not has(ns.Buffs.Missing(), 324), "Lightning Shield up: no reminder")
+	-- into the battleground: the list comes back empty
+	IsInInstance = function() return true, "pvp" end
+	AURAS.player = {}
+	NOW = NOW + 2
+	assert(not ns.API.InPvP or ns.API.InPvP(), "battleground seen")
+	assert(not has(ns.Buffs.Missing(), 324), "battleground, empty buff list: Lightning Shield not reminded")
+	-- cast it there: the rotation counts it as up
+	fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-ls1", 324)
+	NOW = NOW + 2
+	if ns.Sim.BeginPass then ns.Sim.BeginPass() end
+	assert(ns.Sim.AuraUp(324, "player"), "battleground: Lightning Shield you cast counts as up")
+	assert(not has(ns.Buffs.Missing(), 324), "battleground: no reminder after casting it")
+	NOW = NOW + 30
+	if ns.Sim.BeginPass then ns.Sim.BeginPass() end
+	assert(ns.Sim.AuraUp(324, "player"), "battleground: still up 30 seconds later")
+	IsInInstance, AURAS.player, KNOWN = wasInst, wasAuras, savedK
+	if ns.API.InvalidateSpells then pcall(ns.API.InvalidateSpells, true) end
+end
+
 -- Shaman: Fire Nova sets off your fire totem, so no totem down = no Fire Nova;
 -- the levelling rotations drop a Searing Totem first
 if CLASS_FILE == "SHAMAN" then

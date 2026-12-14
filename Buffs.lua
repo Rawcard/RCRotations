@@ -413,7 +413,13 @@ local function aurasReadable(unit)
 			return false
 		end
 		if type(aura) ~= "table" then
-			return anyReadable or i == 1 -- no buffs at all: nothing hidden
+			-- no buffs at all: nothing hidden. Except in a battleground, where
+			-- the game can give an empty list while you have buffs (Lightning
+			-- Shield was reminded nonstop)
+			if i == 1 and ns.API and ns.API.InPvP and ns.API.InPvP() then
+				return false
+			end
+			return anyReadable or i == 1
 		end
 		local id, name = aura.spellId, aura.name
 		if not (issecretvalue(id) or issecretvalue(name)) then

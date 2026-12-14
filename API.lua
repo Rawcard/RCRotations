@@ -2847,7 +2847,7 @@ local function scanUnitAuras(unit, filter)
 		end
 		if not aura then
 			if i == 1 and (next(heldNames) or next(heldFamilies)) then
-				local busy = ns.API.InCombat and ns.API.InCombat()
+				local busy = (ns.API.InCombat and ns.API.InCombat()) or ns.API.InPvP()
 				if not busy then
 					local okE, exists = pcall(UnitExists, "target")
 					busy = okE and exists and true or false
@@ -2991,6 +2991,19 @@ function ns.API.FormState(spellID)
 		return nil
 	end
 	return nil
+end
+
+-- In a battleground or arena on WoW Forever? There the game can hand addons
+-- an empty buff list even out of combat, so "no buffs" may mean "hidden".
+function ns.API.InPvP()
+	if ns.GAME ~= "forever" or not IsInInstance then
+		return false
+	end
+	local ok, inside, kind = pcall(IsInInstance)
+	if not ok or (issecretvalue and (issecretvalue(inside) or issecretvalue(kind))) then
+		return false
+	end
+	return inside and (kind == "pvp" or kind == "arena") or false
 end
 
 function ns.API.HasAura(spellID, unit, filter)

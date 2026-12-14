@@ -2,6 +2,12 @@
 local addonName, ns = ...
 ns.CHANGELOG = {
 	{
+		version = "1.5.43",
+		items = {
+			"Battlegrounds: Lightning Shield (and other buffs you cast on yourself) is no longer reminded nonstop. WoW Forever can give addons an empty buff list in a battleground even out of combat; that now counts as hidden, and the buffs you cast are trusted instead.",
+		},
+	},
+	{
 		version = "1.5.41",
 		items = {
 			"Shaman: Fire Nova is only suggested with a fire totem down (it sets your fire totem off, so without one it can't be cast). The levelling rotations now drop a Searing Totem when no fire totem is down, so Fire Nova has something to set off.",
@@ -19,12 +25,6 @@ ns.CHANGELOG = {
 			"Fixed: a Paladin aura you'd switched on (Concentration Aura, say) was reminded about 5 minutes after you cast it when the game was hiding your buffs, then all through your next fight. Auras, hunter aspects and Trueshot Aura stay on until you change them, so they never \"run out\" (dying still clears them).",
 			"In combat, a buff reminder kept from before the fight goes away once that buff is covered.",
 			"The seal twist role (and other damage roles) suggests a damage aura (Retribution, Sanctity), not Concentration Aura.",
-		},
-	},
-	{
-		version = "1.5.39",
-		items = {
-			"Fixed \"script ran too long\" (Glow.lua) with macros on your bars: the spells a macro names are looked up once and remembered, instead of on every bar scan. Looking spells up by name can be slow on WoW Forever, and Class Macros put a lot of them on bars.",
 		},
 	},
 }

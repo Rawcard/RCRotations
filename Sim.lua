@@ -465,7 +465,8 @@ local function playerAurasHidden()
 		end
 	end
 	-- Forever in combat may give no aura list at all
-	if #list == 0 and ns.GAME == "forever" and inCombat() then
+	-- ...or in a battleground, even out of combat
+	if #list == 0 and ns.GAME == "forever" and (inCombat() or (API.InPvP and API.InPvP())) then
 		return true
 	end
 	return false

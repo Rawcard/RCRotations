@@ -1335,6 +1335,10 @@ SlashCmdList.RCROT = function(msg)
 		if ns.Plates and ns.Plates.DistCheck then
 			ns.Plates.DistCheck()
 		end
+	elseif msg == "platereach" then
+		if ns.Plates and ns.Plates.ReachTest then
+			ns.Plates.ReachTest()
+		end
 	elseif msg == "platefix" then
 		if ns.Plates and ns.Plates.Fix then
 			ns.Plates.Fix()

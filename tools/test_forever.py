@@ -279,6 +279,34 @@ do
 	ns.db.hidePlates = wasHide
 	assert(ns.Plates.NUDGE_EVERY == 10, "every 10 seconds")
 end
+-- /rcr platereach: counts enemy plates at 30, 40, 50 and 60 yards
+do
+	local wasGet, wasCan, wasHide = C_NamePlate.GetNamePlates, UnitCanAttack, ns.db.hidePlates
+	ns.db.hidePlates = true
+	COMBAT = false
+	local mobs = { 25, 35, 45, 55 }
+	local plates = {}
+	for i, d in ipairs(mobs) do plates[i] = { namePlateUnitToken = "nameplate" .. i, d = d } end
+	local cap = 99
+	C_NamePlate.GetNamePlates = function()
+		local out, reach = {}, math.min(tonumber(CVARS.nameplateMaxDistance) or 0, cap)
+		for _, p in ipairs(plates) do if p.d <= reach then out[#out + 1] = p end end
+		return out
+	end
+	UnitCanAttack = function() return true end
+	local got
+	assert(ns.Plates.ReachTest(function(c) got = c end), "platereach starts")
+	for _ = 1, 5 do update(1.6) end
+	update(0.2)
+	assert(got and got[1] == 1 and got[2] == 2 and got[3] == 3 and got[4] == 4, "plates counted at 30/40/50/60")
+	assert(CVARS.nameplateMaxDistance == "60" and not ns.Plates.reachRunning, "distance put back to 60 (" .. tostring(CVARS.nameplateMaxDistance) .. " " .. tostring(ns.Plates.reachRunning) .. ")")
+	-- the game stopping at 40 shows as no more plates past 40
+	cap, got = 40, nil
+	ns.Plates.ReachTest(function(c) got = c end)
+	for _ = 1, 5 do update(1.6) end
+	assert(got and got[2] == 2 and got[4] == 2, "a 40-yard cap shows")
+	C_NamePlate.GetNamePlates, UnitCanAttack, ns.db.hidePlates = wasGet, wasCan, wasHide
+end
 -- hidden plates are click-through (Questie tooltips), and put back when plates are shown
 do
 	local ct = false

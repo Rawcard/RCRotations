@@ -1094,7 +1094,7 @@ Plates.ClearPlate = clearPlate
 local reassertAt
 local function reassert(force)
 	reassertAt = nil
-	if not on() then
+	if not on() or Plates.reachRunning then
 		return
 	end
 	if inCombat() then
@@ -1174,7 +1174,7 @@ Plates.nudges = 0
 Plates.NUDGE_EVERY = 10
 local nudgeIn = Plates.NUDGE_EVERY
 function Plates.Nudge()
-	if not on() or inCombat() or ns.GAME ~= "forever" then
+	if not on() or inCombat() or ns.GAME ~= "forever" or Plates.reachRunning then
 		return false
 	end
 	local want = HIDDEN.nameplateMaxDistance
@@ -1191,6 +1191,80 @@ function Plates.Nudge()
 	else
 		back()
 	end
+	return true
+end
+
+-- /rcr platereach: how far does the game really hand out plates? The yards
+-- readout can't measure past 35 on WoW Forever (no range check goes further),
+-- so count instead: enemy plates with the distance set to 30, 40, 50 and 60,
+-- a second and a half each. More plates at 60 than at 40 means the game shows
+-- them past 40. Stand still, out of combat, with mobs all around.
+local function countPlates()
+	local n = 0
+	if type(C_NamePlate) ~= "table" or not C_NamePlate.GetNamePlates then
+		return 0
+	end
+	local ok, plates = pcall(C_NamePlate.GetNamePlates)
+	for _, plate in ipairs(ok and type(plates) == "table" and plates or {}) do
+		local u = plate.namePlateUnitToken or (type(plate.UnitFrame) == "table" and plate.UnitFrame.unit)
+		if type(u) == "string" and not secret(u) then
+			local foe = hostileUnit(u)
+			if (secret(foe) or foe) and not isDead(u) then
+				n = n + 1
+			end
+		end
+	end
+	return n
+end
+Plates.CountPlates = countPlates
+Plates.REACH_STEPS = { 30, 40, 50, 60 }
+function Plates.ReachTest(done)
+	local say = ns.Print or print
+	if inCombat() then
+		say("RCRotations: platereach needs you out of combat.")
+		return false
+	end
+	if not (C_Timer and C_Timer.After) then
+		return false
+	end
+	local want = HIDDEN.nameplateMaxDistance or "60"
+	local counts, i = {}, 0
+	Plates.reachRunning = true
+	say("RCRotations: platereach: stand still for 6 seconds...")
+	local step
+	step = function()
+		if i > 0 then
+			counts[i] = countPlates()
+		end
+		i = i + 1
+		local yd = Plates.REACH_STEPS[i]
+		if yd and not inCombat() then
+			setCVar("nameplateMaxDistance", tostring(yd))
+			C_Timer.After(1.5, step)
+			return
+		end
+		Plates.reachRunning = nil
+		setCVar("nameplateMaxDistance", want)
+		local parts = {}
+		for k, n in ipairs(counts) do
+			parts[#parts + 1] = ("%d yd: %d"):format(Plates.REACH_STEPS[k], n)
+		end
+		say("RCRotations: enemy plates with the distance set to " .. table.concat(parts, ", "))
+		local at40, at60 = counts[2], counts[4]
+		if at40 and at60 then
+			if at60 > at40 then
+				say("RCRotations: the game shows plates past 40 yards here, so the range is working.")
+			elseif at40 > 0 then
+				say("RCRotations: no extra plates past 40 yards: either no mobs that far, or the game stops at about 40 here. Try again with mobs 45-55 yards off.")
+			else
+				say("RCRotations: no enemy plates at all: stand near some mobs and try again.")
+			end
+		end
+		if done then
+			done(counts)
+		end
+	end
+	step()
 	return true
 end
 

@@ -1221,7 +1221,7 @@ Plates.REACH_STEPS = { 30, 40, 50, 60 }
 function Plates.ReachTest(done)
 	local say = ns.Print or print
 	if inCombat() then
-		say("RCRotations: platereach needs you out of combat.")
+		say("platereach needs you out of combat.")
 		return false
 	end
 	if not (C_Timer and C_Timer.After) then
@@ -1230,7 +1230,7 @@ function Plates.ReachTest(done)
 	local want = HIDDEN.nameplateMaxDistance or "60"
 	local counts, i = {}, 0
 	Plates.reachRunning = true
-	say("RCRotations: platereach: stand still for 6 seconds...")
+	say("platereach: stand still for 6 seconds...")
 	local step
 	step = function()
 		if i > 0 then
@@ -1249,15 +1249,15 @@ function Plates.ReachTest(done)
 		for k, n in ipairs(counts) do
 			parts[#parts + 1] = ("%d yd: %d"):format(Plates.REACH_STEPS[k], n)
 		end
-		say("RCRotations: enemy plates with the distance set to " .. table.concat(parts, ", "))
+		say("enemy plates with the distance set to " .. table.concat(parts, ", "))
 		local at40, at60 = counts[2], counts[4]
 		if at40 and at60 then
 			if at60 > at40 then
-				say("RCRotations: the game shows plates past 40 yards here, so the range is working.")
+				say("the game shows plates past 40 yards here, so the range is working.")
 			elseif at40 > 0 then
-				say("RCRotations: no extra plates past 40 yards: either no mobs that far, or the game stops at about 40 here. Try again with mobs 45-55 yards off.")
+				say("no extra plates past 40 yards: either no mobs that far, or the game stops at about 40 here. Try again with mobs 45-55 yards off.")
 			else
-				say("RCRotations: no enemy plates at all: stand near some mobs and try again.")
+				say("no enemy plates at all: stand near some mobs and try again.")
 			end
 		end
 		if done then
@@ -1273,12 +1273,12 @@ end
 function Plates.Fix()
 	local say = ns.Print or print
 	if inCombat() then
-		say("RCRotations: can't restart nameplates in combat, try again after.")
+		say("can't restart nameplates in combat, try again after.")
 		return false
 	end
 	lastKickAt = -1e9
 	Plates.Kick("by hand")
-	say("RCRotations: nameplates restarted (distance set to 60, enemy plates off and on).")
+	say("nameplates restarted (distance set to 60, enemy plates off and on).")
 	return true
 end
 

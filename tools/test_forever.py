@@ -259,6 +259,62 @@ do
 	assert(not ns.Plates.AddQuestieLines(tip), "readable GUID: Questie does it itself")
 	QuestieLoader, UnitGUID, UnitName = wasLoader, wasGUID, wasName
 end
+-- plates slipping back to short range (Mount Hyjal, Winterspring): the
+-- distance is typed in again every 10 seconds out of combat, 59 then 60
+do
+	local wasHide = ns.db.hidePlates
+	ns.db.hidePlates = true
+	COMBAT = false
+	CVARS.nameplateMaxDistance = "60"
+	local n = ns.Plates.nudges
+	assert(ns.Plates.Nudge() == true and CVARS.nameplateMaxDistance == "59", "distance nudged to 59")
+	update(0.2)
+	assert(CVARS.nameplateMaxDistance == "60" and ns.Plates.nudges == n + 1, "and straight back to 60")
+	assert(CVARS.nameplateShowEnemies ~= "0", "enemy plates stay on (no flicker)")
+	COMBAT = true
+	assert(ns.Plates.Nudge() == false and CVARS.nameplateMaxDistance == "60", "not in combat")
+	COMBAT = false
+	ns.db.hidePlates = false
+	assert(ns.Plates.Nudge() == false, "not with name-only plates off")
+	ns.db.hidePlates = wasHide
+	assert(ns.Plates.NUDGE_EVERY == 10, "every 10 seconds")
+end
+-- /rcr platereach: counts enemy plates at 30, 40, 50 and 60 yards
+do
+	local wasGet, wasCan, wasHide = C_NamePlate.GetNamePlates, UnitCanAttack, ns.db.hidePlates
+	ns.db.hidePlates = true
+	COMBAT = false
+	local mobs = { 25, 35, 45, 55 }
+	local plates = {}
+	for i, d in ipairs(mobs) do plates[i] = { namePlateUnitToken = "nameplate" .. i, d = d } end
+	local cap = 99
+	C_NamePlate.GetNamePlates = function()
+		local out, reach = {}, math.min(tonumber(CVARS.nameplateMaxDistance) or 0, cap)
+		for _, p in ipairs(plates) do if p.d <= reach then out[#out + 1] = p end end
+		return out
+	end
+	UnitCanAttack = function() return true end
+	local got
+	assert(ns.Plates.ReachTest(function(c) got = c end), "platereach starts")
+	for _ = 1, 5 do update(1.6) end
+	update(0.2)
+	assert(got and got[1] == 1 and got[2] == 2 and got[3] == 3 and got[4] == 4, "plates counted at 30/40/50/60")
+	assert(CVARS.nameplateMaxDistance == "60" and not ns.Plates.reachRunning, "distance put back to 60 (" .. tostring(CVARS.nameplateMaxDistance) .. " " .. tostring(ns.Plates.reachRunning) .. ")")
+	-- the game stopping at 40 shows as no more plates past 40
+	cap, got = 40, nil
+	ns.Plates.ReachTest(function(c) got = c end)
+	for _ = 1, 5 do update(1.6) end
+	assert(got and got[2] == 2 and got[4] == 2, "a 40-yard cap shows")
+	-- hidden unit tokens (WoW Forever): fall back to the unit frame's, or count the plate anyway
+	cap, got = 99, nil
+	plates[1].namePlateUnitToken = NEWSECRET("nameplate1")
+	plates[1].UnitFrame = { unit = "nameplate1" }
+	plates[2].namePlateUnitToken = NEWSECRET("nameplate2")
+	ns.Plates.ReachTest(function(c) got = c end)
+	for _ = 1, 5 do update(1.6) end
+	assert(got and got[1] == 1 and got[4] == 4, "plates with hidden unit tokens are counted")
+	C_NamePlate.GetNamePlates, UnitCanAttack, ns.db.hidePlates = wasGet, wasCan, wasHide
+end
 -- hidden plates are click-through (Questie tooltips), and put back when plates are shown
 do
 	local ct = false

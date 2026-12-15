@@ -2,6 +2,13 @@
 local addonName, ns = ...
 ns.CHANGELOG = {
 	{
+		version = "1.5.44",
+		items = {
+			"Mount Hyjal and Winterspring: enemy plates kept slipping back to 30 yards although the setting read 60 (typing 60 in again fixed it). Out of combat, RCRotations now sets the distance again every 10 seconds (59, then 60), so they come back by themselves. Enemy plates stay on, so nothing flickers. /rcr platedist shows how often it did that.",
+			"/rcr platereach: counts enemy plates with the distance set to 30, 40, 50 and 60 yards, to show how far the game really hands them out (the yards readout can't measure past 35 on WoW Forever, so a far mob shows 35-60).",
+		},
+	},
+	{
 		version = "1.5.43",
 		items = {
 			"Battlegrounds: Lightning Shield (and other buffs you cast on yourself) is no longer reminded nonstop. WoW Forever can give addons an empty buff list in a battleground even out of combat; that now counts as hidden, and the buffs you cast are trusted instead.",
@@ -16,15 +23,6 @@ ns.CHANGELOG = {
 			"Enemy names from 60 yards again: when another addon (ElvUI's nameplate distance, say) sets the nameplate distance back to 20, RCRotations puts it back to 60 (out of combat). And a few seconds after you log in it sets it again even if it already reads 60: the game could keep the value from the loading screen without using it (plates came in at 20 yards).",
 			"Now and then WoW Forever stopped handing out enemy plates past 10-20 yards although the setting read 60. RCRotations now notices: an enemy you target or hover, alive, within ~30 yards and without a plate restarts the plates (distance set again, enemy plates off and on). Out of combat, at most once every 30 seconds.",
 			"/rcr platedist: the nameplate settings and every plate the game has handed out, with how far each one is and whether its name and yards show.",
-		},
-	},
-	{
-		version = "1.5.40",
-		items = {
-			"Fixed \"script ran too long\" (Glow.lua) for good: every time your bars changed, the addon looked through every frame in the UI for other addons' buttons, in one go (ElvUI makes thousands). A bar change now only rescans the buttons it knows, and the full search goes 2 ms at a time over several frames.",
-			"Fixed: a Paladin aura you'd switched on (Concentration Aura, say) was reminded about 5 minutes after you cast it when the game was hiding your buffs, then all through your next fight. Auras, hunter aspects and Trueshot Aura stay on until you change them, so they never \"run out\" (dying still clears them).",
-			"In combat, a buff reminder kept from before the fight goes away once that buff is covered.",
-			"The seal twist role (and other damage roles) suggests a damage aura (Retribution, Sanctity), not Concentration Aura.",
 		},
 	},
 }

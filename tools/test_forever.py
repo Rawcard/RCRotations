@@ -259,6 +259,26 @@ do
 	assert(not ns.Plates.AddQuestieLines(tip), "readable GUID: Questie does it itself")
 	QuestieLoader, UnitGUID, UnitName = wasLoader, wasGUID, wasName
 end
+-- plates slipping back to short range (Mount Hyjal, Winterspring): the
+-- distance is typed in again every 10 seconds out of combat, 59 then 60
+do
+	local wasHide = ns.db.hidePlates
+	ns.db.hidePlates = true
+	COMBAT = false
+	CVARS.nameplateMaxDistance = "60"
+	local n = ns.Plates.nudges
+	assert(ns.Plates.Nudge() == true and CVARS.nameplateMaxDistance == "59", "distance nudged to 59")
+	update(0.2)
+	assert(CVARS.nameplateMaxDistance == "60" and ns.Plates.nudges == n + 1, "and straight back to 60")
+	assert(CVARS.nameplateShowEnemies ~= "0", "enemy plates stay on (no flicker)")
+	COMBAT = true
+	assert(ns.Plates.Nudge() == false and CVARS.nameplateMaxDistance == "60", "not in combat")
+	COMBAT = false
+	ns.db.hidePlates = false
+	assert(ns.Plates.Nudge() == false, "not with name-only plates off")
+	ns.db.hidePlates = wasHide
+	assert(ns.Plates.NUDGE_EVERY == 10, "every 10 seconds")
+end
 -- hidden plates are click-through (Questie tooltips), and put back when plates are shown
 do
 	local ct = false

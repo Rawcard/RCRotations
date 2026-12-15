@@ -990,7 +990,7 @@ function Plates.DistCheck()
 	end
 	say("platedist: option " .. tostring(on()) .. ", combat " .. tostring(inCombat() and true or false) .. ", ElvUI " .. tostring(C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("ElvUI") or (IsAddOnLoaded and IsAddOnLoaded("ElvUI")) or false))
 	say("settings: " .. table.concat(parts, ", "))
-	say(("plates restarted automatically: %d time(s)%s"):format(Plates.kicks or 0, Plates.lastKick and (", last " .. Plates.lastKick) or ""))
+	say(("plates restarted automatically: %d time(s)%s; distance set again %d time(s)"):format(Plates.kicks or 0, Plates.lastKick and (", last " .. Plates.lastKick) or "", Plates.nudges or 0))
 	local plates = type(C_NamePlate) == "table" and C_NamePlate.GetNamePlates and select(2, pcall(C_NamePlate.GetNamePlates)) or {}
 	if type(plates) ~= "table" then
 		plates = {}
@@ -1165,6 +1165,35 @@ function Plates.Kick(unit, now)
 	return true
 end
 
+-- In some zones (Winterspring, Mount Hyjal) the game keeps slipping back to
+-- short plates, many times an hour, while the setting still reads 60. Typing
+-- the distance in again fixes it, so do that quietly every 10 seconds out of
+-- combat: 59, then 60 a moment later (a real change, so the game takes it in).
+-- Enemy plates stay on, so nothing flickers.
+Plates.nudges = 0
+Plates.NUDGE_EVERY = 10
+local nudgeIn = Plates.NUDGE_EVERY
+function Plates.Nudge()
+	if not on() or inCombat() or ns.GAME ~= "forever" then
+		return false
+	end
+	local want = HIDDEN.nameplateMaxDistance
+	if not want then
+		return false
+	end
+	Plates.nudges = Plates.nudges + 1
+	setCVar("nameplateMaxDistance", tostring((tonumber(want) or 60) - 1))
+	local function back()
+		setCVar("nameplateMaxDistance", want)
+	end
+	if C_Timer and C_Timer.After then
+		C_Timer.After(0.1, back)
+	else
+		back()
+	end
+	return true
+end
+
 -- /rcr platefix: restart the plates by hand, for when they stop further out
 -- than we can measure. Not in combat (the game won't allow it then).
 function Plates.Fix()
@@ -1277,6 +1306,11 @@ frame:SetScript("OnUpdate", function(_, elapsed)
 	elapsedSince = elapsedSince + elapsed
 	if elapsedSince < 0.5 then
 		return
+	end
+	nudgeIn = nudgeIn - elapsedSince
+	if nudgeIn <= 0 then
+		nudgeIn = Plates.NUDGE_EVERY
+		Plates.Nudge()
 	end
 	elapsedSince = 0
 	local now = on()

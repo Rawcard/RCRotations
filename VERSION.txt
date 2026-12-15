@@ -1,4 +1,8 @@
-1.5.44
+1.5.45
+
+# 1.5.45
+
+Rotations updated from WoWSims (wowsims/mop@ec2c6c2552). Automatic release.
 
 # 1.5.44
 - Mount Hyjal and Winterspring: enemy plates kept slipping back to 30 yards although the

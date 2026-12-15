@@ -1206,8 +1206,15 @@ local function countPlates()
 	end
 	local ok, plates = pcall(C_NamePlate.GetNamePlates)
 	for _, plate in ipairs(ok and type(plates) == "table" and plates or {}) do
-		local u = plate.namePlateUnitToken or (type(plate.UnitFrame) == "table" and plate.UnitFrame.unit)
-		if type(u) == "string" and not secret(u) then
+		-- the plate's unit can come hidden: try the unit frame's, and count the
+		-- plate anyway when neither can be read (it was counting none)
+		local u = plate.namePlateUnitToken
+		if (type(u) ~= "string" or secret(u)) and type(plate.UnitFrame) == "table" then
+			u = plate.UnitFrame.unit
+		end
+		if type(u) ~= "string" or secret(u) then
+			n = n + 1
+		else
 			local foe = hostileUnit(u)
 			if (secret(foe) or foe) and not isDead(u) then
 				n = n + 1

@@ -305,6 +305,14 @@ do
 	ns.Plates.ReachTest(function(c) got = c end)
 	for _ = 1, 5 do update(1.6) end
 	assert(got and got[2] == 2 and got[4] == 2, "a 40-yard cap shows")
+	-- hidden unit tokens (WoW Forever): fall back to the unit frame's, or count the plate anyway
+	cap, got = 99, nil
+	plates[1].namePlateUnitToken = NEWSECRET("nameplate1")
+	plates[1].UnitFrame = { unit = "nameplate1" }
+	plates[2].namePlateUnitToken = NEWSECRET("nameplate2")
+	ns.Plates.ReachTest(function(c) got = c end)
+	for _ = 1, 5 do update(1.6) end
+	assert(got and got[1] == 1 and got[4] == 4, "plates with hidden unit tokens are counted")
 	C_NamePlate.GetNamePlates, UnitCanAttack, ns.db.hidePlates = wasGet, wasCan, wasHide
 end
 -- hidden plates are click-through (Questie tooltips), and put back when plates are shown

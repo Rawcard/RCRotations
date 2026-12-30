@@ -448,14 +448,18 @@ function ns.API.CursorSpell()
 	return nil
 end
 
-local enemyCountAt, enemyCountVal, enemyCountValKey = 0, 0, nil
+local enemyCache = {}
 
-function ns.API.EnemyCount(maxYards)
+-- creature (optional): a list like { "undead", "demon" }. Only enemies of those
+-- types are counted. A type the game hides (and that wasn't seen earlier) isn't
+-- counted, so the count never over-promises.
+function ns.API.EnemyCount(maxYards, creature)
 	local now = GetTime()
 	maxYards = tonumber(maxYards)
-	local cacheKey = maxYards or 0
-	if enemyCountAt > 0 and (now - enemyCountAt) < 0.3 and enemyCountValKey == cacheKey then
-		return enemyCountVal
+	local cacheKey = (maxYards or 0) .. ":" .. (creature and tostring(creature) or "")
+	local hit = enemyCache[cacheKey]
+	if hit and (now - hit.t) < 0.3 then
+		return hit.v
 	end
 	local count = 0
 	-- WoW Forever (and Retail) can hide hostility, combat state and range from
@@ -537,18 +541,23 @@ function ns.API.EnemyCount(maxYards)
 		-- range not available (in combat on WoW Forever and Retail): count it
 		return true
 	end
+	local function typeOk(unit)
+		if not creature then
+			return true
+		end
+		local canon = ns.API.UnitCreatureCanon and ns.API.UnitCreatureCanon(unit)
+		return canon ~= nil and ns.API.CreatureListHas(creature, canon)
+	end
 	for i = 1, 40 do
 		local unit = "nameplate" .. i
-		if hostile(unit) and inFight(unit) and inYards(unit) then
+		if hostile(unit) and inFight(unit) and inYards(unit) and typeOk(unit) then
 			count = count + 1
 		end
 	end
-	if count < 1 and hostile("target") and inYards("target") then
+	if count < 1 and hostile("target") and inYards("target") and typeOk("target") then
 		count = 1
 	end
-	enemyCountAt = now
-	enemyCountVal = count
-	enemyCountValKey = cacheKey
+	enemyCache[cacheKey] = { t = now, v = count }
 	return count
 end
 
@@ -2145,13 +2154,26 @@ function ns.API.StepOk(spellID, opt, timeShift)
 		gate = 0.2
 	end
 	if opt.hostile and not ns.API.Hostile() then
-		return false
+		-- No target at all: still preview the rotation. Only a non-hostile
+		-- target (a friend) rules out attack steps.
+		local okT, hasTarget = pcall(UnitExists, "target")
+		if not okT or hasTarget then
+			return false
+		end
 	end
 	if opt.nocreature and ns.API.CreatureBlocked and ns.API.CreatureBlocked(opt.nocreature) then
 		return false
 	end
 	if opt.creature and ns.API.CreatureMatch and not ns.API.CreatureMatch(opt.creature) then
-		return false
+		-- creatureNear: when we can't tell what the target is (none selected, or
+		-- the game hides it), undead/demons close to you are enough
+		local near = false
+		if opt.creatureNear and ns.API.TargetCreatureKnown and not ns.API.TargetCreatureKnown() then
+			near = (ns.API.EnemyCount(opt.enemiesYards or 30, opt.creature) or 0) >= 1
+		end
+		if not near then
+			return false
+		end
 	end
 	if opt.totem then
 		local refreshAt = tonumber(opt.refresh)
@@ -2168,7 +2190,7 @@ function ns.API.StepOk(spellID, opt, timeShift)
 		return false
 	end
 	if opt.enemiesMin then
-		local n = ns.API.EnemyCount(opt.enemiesYards)
+		local n = ns.API.EnemyCount(opt.enemiesYards, opt.enemiesCreature)
 		if (n or 0) < opt.enemiesMin then
 			return false
 		end
@@ -2776,6 +2798,19 @@ local function rememberAura(spellID, auraName, remain, fromCast)
 	end
 end
 
+function ns.API.DebugAuraState()
+	local now = GetTime()
+	local parts, fam = {}, {}
+	for k, exp in pairs(heldNames) do
+		parts[#parts + 1] = ("%s(%.0fs)"):format(k, exp - now)
+	end
+	for k, exp in pairs(heldFamilies) do
+		fam[#fam + 1] = ("%s(%.0fs)"):format(k, exp - now)
+	end
+	return ("held names: %s | held families: %s"):format(
+		#parts > 0 and table.concat(parts, ", ") or "-", #fam > 0 and table.concat(fam, ", ") or "-")
+end
+
 function ns.API.NoteSelfBuff(spellID)
 	if spellID == nil or (issecretvalue and issecretvalue(spellID)) then
 		return
@@ -3232,6 +3267,48 @@ keepFrame:SetScript("OnEvent", function()
 	targetCanonKept = nil
 end)
 
+-- creature type of any unit. Remembers it by GUID whenever the game lets us
+-- read it (out of combat, or when the unit is first seen), so it is still known
+-- once the fight hides it.
+local canonByGuid, canonByGuidN = {}, 0
+function ns.API.UnitCreatureCanon(unit)
+	local okG, guid = pcall(UnitGUID, unit)
+	if not okG or not readable(guid) or type(guid) ~= "string" then
+		guid = nil
+	end
+	local ok, ctype = pcall(UnitCreatureType, unit)
+	if ok and readable(ctype) and type(ctype) == "string" and ctype ~= "" then
+		local canon = creatureCanon(ctype)
+		if guid and not canonByGuid[guid] then
+			if canonByGuidN > 600 then
+				wipe(canonByGuid)
+				canonByGuidN = 0
+			end
+			canonByGuid[guid] = canon
+			canonByGuidN = canonByGuidN + 1
+		end
+		return canon
+	end
+	return guid and canonByGuid[guid] or nil
+end
+
+pcall(keepFrame.RegisterEvent, keepFrame, "NAME_PLATE_UNIT_ADDED")
+pcall(keepFrame.RegisterEvent, keepFrame, "PLAYER_ENTERING_WORLD")
+keepFrame:SetScript("OnEvent", function(_, event, unit)
+	if event == "NAME_PLATE_UNIT_ADDED" then
+		if unit then
+			pcall(ns.API.UnitCreatureCanon, unit) -- read it while we still can
+		end
+		return
+	end
+	if event == "PLAYER_ENTERING_WORLD" then
+		wipe(canonByGuid)
+		canonByGuidN = 0
+		return
+	end
+	targetCanonKept = nil
+end)
+
 local function targetCreatureCanon()
 	if not unitExists("target") then
 		return nil
@@ -3262,6 +3339,13 @@ local function creatureListHas(list, canon)
 		end
 	end
 	return false
+end
+
+ns.API.CreatureListHas = creatureListHas
+
+-- Do we know what the target is? (false: no target, or the game hides it)
+function ns.API.TargetCreatureKnown()
+	return targetCreatureCanon() ~= nil
 end
 
 function ns.API.CreatureBlocked(list)

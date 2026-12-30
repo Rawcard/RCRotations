@@ -149,7 +149,7 @@ local FOREVER = {
 			GREATER.Might, GREATER.Wisdom, GREATER.Kings, GREATER.Salvation, GREATER.Light, GREATER.Sanctuary },
 			show = { heal = { FP.BlessingWisdom }, tank = { FP.BlessingKings, FP.BlessingSanctuary, FP.BlessingMight }, damage = { FP.BlessingKings, FP.BlessingMight } } },
 		{ kind = "anyof", spell = FP.DevotionAura, any = { FP.DevotionAura, FP.RetributionAura, FP.ConcentrationAura, FP.SanctityAura, FP.FireResistAura, FP.FrostResistAura, FP.ShadowResistAura },
-			show = { heal = { FP.ConcentrationAura, FP.DevotionAura }, damage = { FP.SanctityAura, FP.RetributionAura, FP.DevotionAura } }, permanent = true },
+			show = { heal = { FP.ConcentrationAura, FP.DevotionAura }, damage = { FP.RetributionAura, FP.DevotionAura } }, permanent = true },
 		{ spell = FP.RighteousFury, roles = { "tank" } },
 	},
 	PRIEST = {
@@ -230,6 +230,12 @@ local function noteOwnCast(spellID)
 			end
 		end
 	end
+end
+
+-- Changing zones (loading screen) drops reminders held from the last place:
+-- they were worked out somewhere else and would sit there until you cast.
+function Buffs.NoteZone()
+	held, heldWho, heldIds = {}, {}, {}
 end
 
 -- dying takes your buffs with it
@@ -406,6 +412,14 @@ local function aurasReadable(unit)
 	if issecretvalue and issecretvalue(fighting) then
 		fighting = true
 	end
+	-- Inside an instance (dungeon, raid, battleground) the game can hide only
+	-- some of your buffs, even out of combat. A hidden one may be exactly the
+	-- buff we'd call "missing", so there one hidden buff means "can't tell".
+	local inInstance = false
+	if IsInInstance then
+		local okI, inst = pcall(IsInInstance)
+		inInstance = okI and inst == true
+	end
 	local anyReadable = false
 	for i = 1, 40 do
 		local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, unit, i, "HELPFUL")
@@ -423,11 +437,11 @@ local function aurasReadable(unit)
 		end
 		local id, name = aura.spellId, aura.name
 		if not (issecretvalue(id) or issecretvalue(name)) then
-			if not fighting then
+			if not fighting and not inInstance then
 				return true
 			end
 			anyReadable = true
-		elseif fighting then
+		elseif fighting or inInstance then
 			return false
 		end
 	end

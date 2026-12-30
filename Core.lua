@@ -605,7 +605,7 @@ function ns.ApplyAutoProfile()
 	ns.db.autoProfileFrom = nil
 end
 
-function ns.Tick()
+local function tickBody()
 	if not ns.UI or not ns.UI.root then
 		return
 	end
@@ -712,6 +712,34 @@ function ns.Tick()
 	elseif ns.RangeClear then
 		ns.RangeClear()
 	end
+end
+
+-- Error-capturing wrapper: a throw inside tickBody used to abort before
+-- ns.UI.Update ran, leaving the HUD stale until combat events reset state.
+-- Errors still reach BugSack (throttled) and are kept for /rcr debug.
+ns.tickErrors = 0
+local lastErrForward = 0
+local function tickErrHandler(e)
+	ns.tickErrors = (ns.tickErrors or 0) + 1
+	ns.lastTickError = tostring(e) .. "\n" .. (debugstack and debugstack(2, 8, 0) or "")
+	ns.lastTickErrorAt = GetTime()
+	local now = GetTime()
+	if now - lastErrForward > 5 then
+		lastErrForward = now
+		local h = geterrorhandler and geterrorhandler()
+		if h then
+			pcall(h, e)
+		end
+	end
+	return e
+end
+
+function ns.Tick()
+	local ok = xpcall(tickBody, tickErrHandler)
+	if ok then
+		ns.lastTickOkAt = GetTime()
+	end
+	return ok
 end
 
 local frame = CreateFrame("Frame")
@@ -964,6 +992,9 @@ frame:SetScript("OnEvent", function(_, event, unit, castGUID, spellID)
 		-- ConROC: bar map only — no spellbook walk.
 		scheduleBarFlush()
 		return
+	end
+	if event == "PLAYER_ENTERING_WORLD" and ns.Buffs and ns.Buffs.NoteZone then
+		pcall(ns.Buffs.NoteZone)
 	end
 	if event == "PLAYER_LOGIN" or event == "PLAYER_ENTERING_WORLD" then
 		defaults()
@@ -1257,6 +1288,56 @@ SlashCmdList.RCROT = function(msg)
 			local style = ns.UI.CycleStyle()
 			ns.Print(ns.T(style == "classic" and "OPT_HUD_CLASSIC" or "OPT_HUD_COMPACT"))
 		end
+	elseif msg == "debug" then
+		-- Troubleshooting dump: run this WHILE the rotation is wrong (e.g. in a BG).
+		local function yn(fn, ...)
+			if type(fn) ~= "function" then return "n/a" end
+			local ok, v = pcall(fn, ...)
+			return ok and tostring(v) or "err"
+		end
+		local okI, _, itype = pcall(GetInstanceInfo)
+		ns.Print(("instance=%s combat=%s mounted=%s dead=%s target=%s"):format(
+			tostring(okI and itype or "?"), tostring(ns.API.InCombat and ns.API.InCombat()), yn(IsMounted),
+			yn(UnitIsDeadOrGhost, "player"), yn(UnitExists, "target")))
+		ns.Print(("idle=%s profile=%s lastOKTick=%.1fs ago errors=%d"):format(
+			tostring(ns.API.ShouldHideIdle and ns.API.ShouldHideIdle()),
+			tostring(ns.ProfileKey and ns.ProfileKey()),
+			ns.lastTickOkAt and (GetTime() - ns.lastTickOkAt) or -1, ns.tickErrors or 0))
+		if ns.lastTickError then
+			ns.Print(("last Tick error (%.1fs ago):"):format(GetTime() - (ns.lastTickErrorAt or 0)))
+			print(ns.lastTickError)
+		end
+		if ns.API.DebugAuraState then
+			ns.Print(ns.API.DebugAuraState())
+		end
+		if ns.DebugRotSpent then
+			ns.Print("rotSpent: " .. ns.DebugRotSpent())
+		end
+		ns.Print(("hostile=%s barOnly=%s"):format(yn(ns.API.Hostile), tostring(ns.db.barOnly)))
+		local okA, apl = pcall(ns.GetAPL)
+		if okA and type(apl) == "table" then
+			for _, step in ipairs(apl) do
+				local id = step.id and ((ns.API.Resolve and ns.API.Resolve(step.id)) or step.id)
+				local nm = id and ns.API.SpellName(id) or tostring(step.key)
+				local okE, en = pcall(ns.IsStepEnabled, step)
+				local bar = ns.SpellOnBar and select(2, pcall(ns.SpellOnBar, id)) or "n/a"
+				local known = select(2, pcall(ns.API.Known, id))
+				local sok = select(2, pcall(ns.API.StepOk, step.id, step.opt, 0.2))
+				local cd = select(2, pcall(ns.API.SpellCooldownSec, id))
+				print(("  %s: enabled=%s onBar=%s known=%s stepOk=%s cd=%s"):format(
+					tostring(nm), tostring(okE and en), tostring(bar), tostring(known), tostring(sok), tostring(cd)))
+			end
+		end
+		local okQ, queue = pcall(ns.BuildQueue)
+		if okQ and type(queue) == "table" then
+			local names = {}
+			for i = 1, 3 do
+				names[i] = queue[i] and (ns.API.SpellName(queue[i]) or tostring(queue[i])) or "-"
+			end
+			ns.Print("queue: " .. table.concat(names, " > "))
+		else
+			ns.Print("BuildQueue ERROR: " .. tostring(queue))
+		end
 	elseif msg == "why" then
 		-- Troubleshooting: the current suggestions and which bar buttons each one flashes.
 		local queue = ns.BuildQueue and ns.BuildQueue() or {}
@@ -1359,6 +1440,12 @@ SlashCmdList.RCROT = function(msg)
 				end
 			end
 			ns.Print("seal twist tracker preview " .. ((ns.Twist and ns.Twist.preview) and "on: drag it by its bar, click Lock, then /rcr twist preview again to hide it" or "off"))
+		elseif arg == "debug" then
+			if ns.Twist and ns.Twist.Debug then
+				for _, line in ipairs(ns.Twist.Debug()) do
+					ns.Print(line)
+				end
+			end
 		elseif arg == "unlock" then
 			ns.db.showTwist = true
 			if ns.Twist then

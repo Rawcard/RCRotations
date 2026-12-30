@@ -37,8 +37,26 @@ local function call(fn, ...)
 	return nil
 end
 
+-- ns.CLASSTOKEN is only filled in by the buff reminders, which skip that step
+-- right after a reload when your buffs are hidden (battlegrounds, combat). Ask
+-- for the class directly so the tracker doesn't depend on it.
+local function classToken()
+	local token = ns.CLASSTOKEN
+	if not token and ns.ClassToken then
+		token = call(ns.ClassToken)
+	end
+	if not token then
+		local _, file = call(UnitClass, "player")
+		token = file
+	end
+	if type(token) == "string" and not (issecretvalue and issecretvalue(token)) then
+		return token
+	end
+	return nil
+end
+
 function W.Specced()
-	if ns.CLASSTOKEN ~= "PALADIN" or ns.GAME ~= "forever" then
+	if classToken() ~= "PALADIN" or ns.GAME ~= "forever" then
 		return false
 	end
 	if IsPlayerSpell and call(IsPlayerSpell, UNSEALED_WRATH) == true then
@@ -275,6 +293,38 @@ function W.Unlock()
 	end
 	ns.db.twistLocked = false
 	applyLock()
+end
+
+-- /rcr twist debug: which condition is keeping the tracker hidden
+function W.Debug()
+	local function yn(v) return v and "yes" or "NO" end
+	local out = {}
+	local function add(fmt, ...) out[#out + 1] = fmt:format(...) end
+	local cur, at = nil, nil
+	if ns.API and ns.API.CurrentSeal then
+		cur, at = ns.API.CurrentSeal()
+	end
+	local spec = false
+	if IsPlayerSpell then
+		spec = call(IsPlayerSpell, UNSEALED_WRATH) == true
+	end
+	add("class token: %s (ns.CLASSTOKEN=%s, need PALADIN)  |  game: %s (need forever)", tostring(classToken()), tostring(ns.CLASSTOKEN), tostring(ns.GAME))
+	add("Unsealed Wrath known: IsPlayerSpell=%s  API.Known=%s  => Specced=%s",
+		tostring(spec), tostring(ns.API and ns.API.Known and ns.API.Known(UNSEALED_WRATH)), yn(W.Specced()))
+	add("tracker enabled (showTwist ~= false): %s", yn(W.Enabled()))
+	add("current seal (from your casts): %s%s", tostring(cur), at and (" cast %.0fs ago"):format(GetTime() - at) or "")
+	add("hide when no seal: %s  => hidden for that reason: %s",
+		tostring(ns.db and ns.db.twistHideNoSeal ~= false), yn(ns.db and ns.db.twistHideNoSeal ~= false and not cur))
+	local idle = ns.API and ns.API.ShouldHideIdle and ns.API.ShouldHideIdle()
+	add("HUD idle-hide (dead/mounted/eating/town): %s", tostring(idle))
+	add("preview: %s  unlocked: %s", tostring(W.preview), tostring(ns.db and ns.db.twistLocked == false))
+	add("frame built: %s  shown: %s", yn(frame ~= nil), frame and tostring(frame:IsShown()) or "n/a")
+	if frame then
+		local p, _, rp, x, y = frame:GetPoint()
+		add("frame position: %s %s %.0f,%.0f  scale %.2f  alpha %.2f", tostring(p), tostring(rp), x or 0, y or 0,
+			frame:GetScale(), frame:GetAlpha())
+	end
+	return out
 end
 
 function W.Refresh()

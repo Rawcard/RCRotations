@@ -1,4 +1,8 @@
-1.5.47
+1.5.48
+
+# 1.5.48
+
+Rotations updated from WoWSims (wowsims/mop@ec2c6c2552). Automatic release.
 
 # 1.5.47
 - If a rotation you picked no longer exists (WoWSims removed the warlock SM / Ruin

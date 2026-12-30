@@ -1,4 +1,12 @@
-1.5.46
+1.5.47
+
+# 1.5.47
+- If a rotation you picked no longer exists (WoWSims removed the warlock SM / Ruin
+  rotation), Auto takes over and picks for your level and talents. It used to fall back
+  to the level 1-9 starter rotation.
+- Hunter: the WoWSims weave rotation's new "weave window" check counts as always open,
+  so that line is no longer skipped.
+- Rotations from WoWSims Forever as of 30 December 2026.
 
 # 1.5.46
 - If one rotation step hits an error, only that step is skipped; the rest of the

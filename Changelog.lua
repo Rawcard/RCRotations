@@ -2,6 +2,14 @@
 local addonName, ns = ...
 ns.CHANGELOG = {
 	{
+		version = "1.5.47",
+		items = {
+			"If a rotation you picked no longer exists (WoWSims removed the warlock SM / Ruin rotation), Auto takes over and picks for your level and talents. It used to fall back to the level 1-9 starter rotation.",
+			"Hunter: the WoWSims weave rotation's new \"weave window\" check counts as always open, so that line is no longer skipped.",
+			"Rotations from WoWSims Forever as of 30 December 2026.",
+		},
+	},
+	{
 		version = "1.5.46",
 		items = {
 			"If one rotation step hits an error, only that step is skipped; the rest of the suggestions keep coming (one bad step used to blank the whole HUD).",
@@ -19,12 +27,6 @@ ns.CHANGELOG = {
 		items = {
 			"Mount Hyjal and Winterspring: enemy plates kept slipping back to 30 yards although the setting read 60 (typing 60 in again fixed it). Out of combat, RCRotations now sets the distance again every 10 seconds (59, then 60), so they come back by themselves. Enemy plates stay on, so nothing flickers. /rcr platedist shows how often it did that.",
 			"/rcr platereach: counts enemy plates with the distance set to 30, 40, 50 and 60 yards, to show how far the game really hands them out (the yards readout can't measure past 35 on WoW Forever, so a far mob shows 35-60).",
-		},
-	},
-	{
-		version = "1.5.43",
-		items = {
-			"Battlegrounds: Lightning Shield (and other buffs you cast on yourself) is no longer reminded nonstop. WoW Forever can give addons an empty buff list in a battleground even out of combat; that now counts as hidden, and the buffs you cast are trusted instead.",
 		},
 	},
 }

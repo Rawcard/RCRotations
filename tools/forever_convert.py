@@ -116,19 +116,34 @@ def tree_points(talents):
 
 
 def preset_talents(sims, spec_dir, const):
+    """A spec's talent preset from its presets.ts. WoWSims has written it three ways:
+    makePresetTalents({ ... talentsString: '...' }), makePresetTalents('Name', '...')
+    (since 30 Dec 2026), and makePresetTalents('Name', Defaults.talents) (the talents
+    in the spec's defaults.siml)."""
     path = os.path.join(sims, "ui", "specs", spec_dir, "presets.ts")
     text = open(path, encoding="utf-8").read()
-    m = re.search(r"const\s+%s\s*=\s*PresetUtils\.makePresetTalents\([^;]*?talentsString:\s*'([^']*)'" % re.escape(const),
-                  text, re.S)
-    if not m:
-        # WoWSims renamed or split the preset: use the first talent preset in
-        # that file rather than stop the whole nightly sync
-        first = re.search(r"const\s+(\w+)\s*=\s*PresetUtils\.makePresetTalents\([^;]*?talentsString:\s*'([^']*)'", text, re.S)
-        if not first:
-            raise SystemExit("talents %s not found in %s (and no other talent preset there)" % (const, path))
-        sys.stderr.write("warning: talents %s not found in %s, using %s\n" % (const, path, first.group(1)))
-        return first.group(2)
-    return m.group(1)
+    presets = []
+    for m in re.finditer(r"const\s+(\w+)\s*=\s*PresetUtils\.makePresetTalents\((.*?)\);", text, re.S):
+        name, args = m.group(1), m.group(2)
+        t = re.search(r"talentsString:\s*'([^']*)'", args)
+        if t:
+            presets.append((name, t.group(1)))
+            continue
+        t = re.match(r"\s*'[^']*'\s*,\s*'([^']*)'", args)
+        if t:
+            presets.append((name, t.group(1)))
+            continue
+        if re.match(r"\s*'[^']*'\s*,\s*Defaults\.talents\b", args):
+            presets.append((name, defaults_talents(sims, spec_dir)))
+    for name, talents in presets:
+        if name == const:
+            return talents
+    if not presets:
+        raise SystemExit("talents %s not found in %s (and no other talent preset there)" % (const, path))
+    # WoWSims renamed or split the preset: use the first talent preset in that
+    # file rather than stop the whole nightly sync
+    sys.stderr.write("warning: talents %s not found in %s, using %s\n" % (const, path, presets[0][0]))
+    return presets[0][1]
 
 
 def defaults_talents(sims, spec_dir):

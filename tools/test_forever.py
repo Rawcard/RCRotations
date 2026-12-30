@@ -1532,6 +1532,22 @@ do
 	NOW = NOW + 1
 end
 
+-- a picked rotation that no longer exists (WoWSims removed SM / Ruin):
+-- Auto takes over, not the first rotation in the list (the starter)
+do
+	local list, token, spec = ns.Sim.Rotations()
+	if list and #list > 1 then
+		ns.db.simPick = ns.db.simPick or {}
+		local key = token .. ":" .. spec
+		local was = ns.db.simPick[key]
+		ns.db.simPick[key] = "forever/warlock/dps/builds/sm_ruin"
+		local got = ns.Sim.Current()
+		local auto = ns.Sim.AutoPick(list, token)
+		assert(got == auto, "a removed rotation falls back to Auto (" .. tostring(got and got.name) .. " vs " .. tostring(auto and auto.name) .. ")")
+		ns.db.simPick[key] = was
+	end
+end
+
 -- Shaman in a battleground: the game gives an empty buff list even out of
 -- combat; Lightning Shield (up, or just cast) must not be reminded nonstop
 if CLASS_FILE == "SHAMAN" then

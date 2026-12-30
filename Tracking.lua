@@ -120,6 +120,14 @@ end
 -- what to remind about: one entry per group you have tracking for and haven't
 -- turned on ({ key, spellID to cast })
 function T.Missing()
+	-- gathering and treasure tracking is pointless in a dungeon, raid or
+	-- battleground, and the reminder only ever asked you to press a button
+	if IsInInstance then
+		local okI, inst = pcall(IsInInstance)
+		if okI and inst == true then
+			return {}
+		end
+	end
 	local on = activeTracking()
 	if not on then
 		return {}

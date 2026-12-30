@@ -8,6 +8,14 @@ local tokenCache = {}
 -- has been walked through; then wiped so the queue restarts from the top.
 local rotSpent = {}
 
+function ns.DebugRotSpent()
+	local keys = {}
+	for k in pairs(rotSpent) do
+		keys[#keys + 1] = tostring(k)
+	end
+	return #keys > 0 and table.concat(keys, ", ") or "-"
+end
+
 function ns.ClearRotationSpent()
 	wipe(rotSpent)
 end
@@ -230,7 +238,10 @@ local function legacyQueue()
 		if not consider(step) then
 			return false
 		end
-		if not API.StepOk(step.id, step.opt, shift) then
+		-- pcall: one step erroring (e.g. a secret value in PvP) must only drop
+		-- that step, not abort the whole queue build.
+		local okStep, stepPass = pcall(API.StepOk, step.id, step.opt, shift)
+		if not okStep or not stepPass then
 			return false
 		end
 		local id = (API.Resolve and API.Resolve(step.id)) or step.id

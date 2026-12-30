@@ -426,6 +426,16 @@ function findAuraRaw(id, unit, mine)
 		end
 	end
 	local name = spellName(id)
+	-- compare names ignoring case and a trailing "(Rank 5)"-style note, so an
+	-- aura or blessing of another rank (or one an ally cast on you) still counts
+	local function plain(n)
+		if type(n) ~= "string" then
+			return nil
+		end
+		n = n:gsub("%s*%([^%)]*%)", ""):lower()
+		return (n:gsub("^%s+", ""):gsub("%s+$", ""))
+	end
+	local plainName = plain(name)
 	local filters
 	if mine then
 		filters = { "HARMFUL|PLAYER", "HELPFUL|PLAYER" }
@@ -441,7 +451,7 @@ function findAuraRaw(id, unit, mine)
 		end
 		if name then
 			for _, a in ipairs(list) do
-				if a.name == name then
+				if a.name == name or (plainName and plain(a.name) == plainName) then
 					return a
 				end
 			end

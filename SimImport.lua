@@ -182,6 +182,8 @@ local STAND_IN = {
 	activeItemSwapSet = false, auraIcdIsReadyWithReactionTime = true,
 	multipleCdUsages = true, unitMovementSpeed = 0, spellExpectedDpet = 0, warlockBaneIsActiveOnAllTargets = false,
 	selectedPotion = 0, selectedConjured = 0,
+	-- WoWSims rolls this to model a player missing weaves; in game, take every window
+	hunterWeaveWindow = true,
 }
 -- A Warlock's "assigned curse" (a WoWSims setting): Curse of Agony in game.
 local ASSIGNED_CURSE = { "CurseOfAgony", 980 }

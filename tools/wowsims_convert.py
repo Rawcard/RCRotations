@@ -128,6 +128,7 @@ STAND_IN = {
     "protectionPaladinDamageTakenLastGlobal": 0,
     "afflictionCurrentSnapshot": 0,
     "afflictionExhaleWindow": False,
+    "hunterWeaveWindow": True,  # WoWSims models missed weaves; in game, take every window
     "actionGroupUsed": False,
     "activeItemSwapSet": False,
     "auraIsActiveWithReactionTime": None,  # handled as auraIsActive

@@ -94,7 +94,7 @@ SOURCES = [
     {"file": "warlock/dps/builds/demo_fire_brand.build.json", "name": "Demonology (Fire Brand)", "role": "damage", "talents": "build"},
     {"file": "warlock/dps/builds/demo_shadow_brand.build.json", "name": "Demonology (Shadow Brand)", "role": "damage", "talents": "build"},
     {"file": "warlock/dps/builds/destro.build.json", "name": "Destruction", "role": "damage", "talents": "build"},
-    {"file": "warlock/dps/builds/sm_ruin.build.json", "name": "SM / Ruin", "role": "damage", "talents": "build"},
+    # (SM / Ruin: WoWSims removed it on 21 Dec 2026; a saved pick falls back to Auto)
     # Warrior
     {"file": "warrior/dps/apls/arms.apl.json", "name": "Arms", "role": "damage",
      "talents": ("preset", "warrior/dps", "ArmsTalents")},

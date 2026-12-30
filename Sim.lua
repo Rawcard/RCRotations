@@ -1666,6 +1666,12 @@ function Sim.Current()
 				return rot
 			end
 		end
+		-- the rotation you picked is gone (WoWSims removed it, like SM / Ruin in
+		-- December 2026): Auto picks for your level and talents, rather than
+		-- whatever comes first (the level 1-9 starter)
+		if ns.GAME == "forever" then
+			return Sim.AutoPick(list, token)
+		end
 	end
 	return list[1]
 end

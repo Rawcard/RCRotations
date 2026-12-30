@@ -1476,6 +1476,62 @@ if CLASS_FILE == "PALADIN" then
 	if ns.API.InvalidateSpells then pcall(ns.API.InvalidateSpells, true) end
 end
 
+-- 30 Dec fixes: /rcr debug and /rcr twist debug run (also in combat with
+-- hidden values), undead counting by type (kept by GUID once the fight hides
+-- it), Exorcism with undead near, tracking off in instances
+do
+	local wasCT, wasGUID, wasInst = UnitCreatureType, UnitGUID, IsInInstance
+	for _, c in ipairs({ false, true }) do
+		COMBAT, SECRET_BOOLS, TARGET = c, c, true
+		local okD, errD = pcall(SlashCmdList.RCROT, "debug")
+		assert(okD, "/rcr debug runs (combat " .. tostring(c) .. "): " .. tostring(errD))
+		local okT, errT = pcall(SlashCmdList.RCROT, "twist debug")
+		assert(okT, "/rcr twist debug runs (combat " .. tostring(c) .. "): " .. tostring(errT))
+	end
+	COMBAT, SECRET_BOOLS = false, false
+	local types = { nameplate1 = "Undead", nameplate2 = "Demon", nameplate3 = "Humanoid", target = "Undead" }
+	local hideType = false
+	UnitCreatureType = function(u)
+		local t = types[u]
+		if t and hideType then return NEWSECRET(t) end
+		return t
+	end
+	UnitGUID = function(u)
+		if u == "player" then return "Player-1-0001" end
+		if u == "target" then return "Creature-0-1-1-1-1234-00000001" end
+		return "Creature-0-1-1-1-1234-0000" .. tostring(u):gsub("%D", "")
+	end
+	local ud = { "undead", "demon" }
+	for i = 1, 3 do fire("NAME_PLATE_UNIT_ADDED", "nameplate" .. i) end
+	NOW = NOW + 1
+	assert(ns.API.EnemyCount(20, ud) == 2, "2 undead/demons of 3 enemies (" .. tostring(ns.API.EnemyCount(20, ud)) .. ")")
+	assert(ns.API.EnemyCount(20) == 3, "all 3 without a type filter")
+	-- in combat the game hides the type: the GUID memory still knows
+	COMBAT, hideType = true, true
+	NOW = NOW + 1
+	assert(ns.API.EnemyCount(20, ud) == 2, "types hidden in combat: still 2 undead/demons (" .. tostring(ns.API.EnemyCount(20, ud)) .. ")")
+	-- step options: Holy Wrath needs 4, Exorcism with undead near and the target's type hidden
+	assert(not ns.API.StepOk(24239, { enemiesMin = 4, enemiesYards = 20, enemiesCreature = ud }, 0), "Holy Wrath: 2 undead is not 4")
+	local okS, sok = pcall(ns.API.StepOk, 24239, { creature = ud, creatureNear = true, hostile = true }, 0)
+	assert(okS, "creatureNear step runs with hidden types: " .. tostring(sok))
+	-- no target at all: attack steps still preview, without errors
+	TARGET = false
+	local okP, prev = pcall(ns.API.StepOk, 24239, { hostile = true }, 0)
+	assert(okP, "hostile step with no target runs: " .. tostring(prev))
+	TARGET, COMBAT, hideType = true, false, false
+	-- tracking reminders are off inside an instance
+	IsInInstance = function() return true, "party" end
+	local tm = ns.Tracking and ns.Tracking.Missing and ns.Tracking.Missing()
+	assert(type(tm) ~= "table" or #tm == 0, "no tracking reminders in a dungeon")
+	-- a zone change drops held buff reminders
+	if ns.Buffs and ns.Buffs.NoteZone then
+		local okZ, errZ = pcall(fire, "PLAYER_ENTERING_WORLD", false, false)
+		assert(okZ, "zone change runs: " .. tostring(errZ))
+	end
+	UnitCreatureType, UnitGUID, IsInInstance = wasCT, wasGUID, wasInst
+	NOW = NOW + 1
+end
+
 -- Shaman in a battleground: the game gives an empty buff list even out of
 -- combat; Lightning Shield (up, or just cast) must not be reminded nonstop
 if CLASS_FILE == "SHAMAN" then

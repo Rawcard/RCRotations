@@ -1416,6 +1416,13 @@ SlashCmdList.RCROT = function(msg)
 		if ns.Plates and ns.Plates.DistCheck then
 			ns.Plates.DistCheck()
 		end
+	elseif msg == "racials" or msg == "racials on" or msg == "racials off" then
+		if msg == "racials off" then
+			ns.db.simRacials = false
+		elseif msg == "racials on" then
+			ns.db.simRacials = nil
+		end
+		print("RCRotations: racials in WoWSims rotations are " .. (ns.db.simRacials == false and "off" or "on") .. " (/rcr racials on|off)")
 	elseif msg == "platereach" then
 		if ns.Plates and ns.Plates.ReachTest then
 			ns.Plates.ReachTest()

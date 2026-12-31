@@ -1548,6 +1548,49 @@ do
 	end
 end
 
+-- racials in WoWSims rotations: a Gnome Warlock gets Eureka! (WoWSims leaves
+-- it out for Warlocks) in a fight, at the front; not out of combat, not on
+-- cooldown, not with /rcr racials off; a Warrior's rotation that has it already
+-- doesn't get it twice
+if CLASS_FILE == "WARLOCK" or CLASS_FILE == "WARRIOR" then
+	local wasRace, savedK = UnitRace, KNOWN
+	UnitRace = function() return "Gnome", "Gnome", 7 end
+	local eureka = CLASS_FILE == "WARLOCK" and 1259821 or 1259813
+	KNOWN = {}
+	for k, v in pairs(savedK) do KNOWN[k] = v end
+	KNOWN[eureka] = true
+	if ns.API.InvalidateSpells then pcall(ns.API.InvalidateSpells, true) end
+	ns.API.RebuildSpellBookIndex(true)
+	local steps = ns.RacialSteps()
+	local found
+	for _, st in ipairs(steps) do if st.key == "racial_Eureka" then found = st end end
+	assert(found and found.id == eureka, "Gnome " .. CLASS_FILE .. ": Eureka! with its own class ID (" .. tostring(found and found.id) .. ")")
+	local function count(q) local n = 0 for _, id in ipairs(q or {}) do if id == eureka then n = n + 1 end end return n end
+	TARGET, COMBAT = true, true
+	NOW = NOW + 200
+	local q = ns.Sim.BuildQueue()
+	if CLASS_FILE == "WARLOCK" then
+		assert(q and q[1] == eureka, "Gnome Warlock in a fight: Eureka! first (" .. tostring(q and q[1]) .. ")")
+		COMBAT = false
+		assert(count(ns.Sim.BuildQueue()) == 0, "not out of combat")
+		COMBAT = true
+		ns.db.simRacials = false
+		assert(count(ns.Sim.BuildQueue()) == 0, "not with /rcr racials off")
+		ns.db.simRacials = nil
+		fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-eureka", eureka)
+		NOW = NOW + 2
+		assert(count(ns.Sim.BuildQueue()) == 0, "not while on cooldown")
+		NOW = NOW + 125
+		assert(count(ns.Sim.BuildQueue()) == 1, "back after its 2 minutes")
+	else
+		assert(count(q) <= 1, "a Warrior's rotation that has Eureka! doesn't get it twice")
+	end
+	COMBAT = false
+	UnitRace, KNOWN = wasRace, savedK
+	if ns.API.InvalidateSpells then pcall(ns.API.InvalidateSpells, true) end
+	ns.API.RebuildSpellBookIndex(true)
+end
+
 -- Shaman in a battleground: the game gives an empty buff list even out of
 -- combat; Lightning Shield (up, or just cast) must not be reminded nonstop
 if CLASS_FILE == "SHAMAN" then

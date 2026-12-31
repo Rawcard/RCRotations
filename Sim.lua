@@ -2189,6 +2189,42 @@ end
 Sim.Test = test
 
 -- First three castable spells whose conditions pass, in priority order.
+-- Your race's damage racial (Blood Fury, Berserking, Elune's Light, Eureka!):
+-- WoWSims puts racials in some Forever rotations but not others (Warriors get
+-- Eureka!, Warlocks, Mages, Priests and Rogues don't), and doesn't know the
+-- Forever-only ones at all. A rotation without yours gets it at the front of
+-- the queue whenever it's ready in a fight. /rcr racials off turns this off.
+function Sim.AddRacials(list, q, seen)
+	if ns.GAME ~= "forever" or (ns.db and ns.db.simRacials == false) or not ns.RacialSteps then
+		return
+	end
+	if not (API.InCombat and API.InCombat()) or not (API.Hostile and API.Hostile()) then
+		return
+	end
+	-- names the rotation already uses (any rank or class version of a racial)
+	local inList = {}
+	for _, item in ipairs(list or {}) do
+		if item.id then
+			local n = API.SpellName and API.SpellName(resolve(item.id) or item.id)
+			if type(n) == "string" then
+				inList[n] = true
+			end
+		end
+	end
+	for _, step in ipairs(ns.RacialSteps()) do
+		if step.on then
+			local rid = resolve(step.id)
+			local n = rid and API.SpellName and API.SpellName(rid)
+			if rid and not seen[rid] and not (type(n) == "string" and inList[n])
+				and not Sim.IsBlocked(step.id, rid) and canCast(rid) and onBar(rid)
+				and (not API.StepOk or API.StepOk(rid, step.opt, 0)) then
+				table.insert(q, 1, rid)
+				seen[rid] = true
+			end
+		end
+	end
+end
+
 function Sim.BuildQueue(rot)
 	rot = rot or Sim.Current()
 	if not rot then
@@ -2305,6 +2341,10 @@ function Sim.BuildQueue(rot)
 		if not ok then
 			Sim.NoteError(err, i, item)
 		end
+	end
+	local okRc, errRc = pcall(Sim.AddRacials, list, q, seen)
+	if not okRc then
+		Sim.NoteError(errRc, 0, { id = "racial" })
 	end
 	if #q < 3 and not (ns.db and ns.db.simLookahead == false) then
 		local ok, err = pcall(Sim.FillComingUp, list, q, seen)

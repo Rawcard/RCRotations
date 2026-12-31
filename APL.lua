@@ -196,11 +196,12 @@ function ns.RacialSteps(defensiveOnly)
 	local race = ns.RaceId()
 	local faction = ns.Faction()
 	local out = {}
+	local token = ns.ClassToken and ns.ClassToken()
 	for _, racial in ipairs(ns.RACIALS) do
 		if (not defensiveOnly or racial.defensive) and racialMatches(racial, race, faction) then
 			out[#out + 1] = {
 				key = "racial_" .. racial.key,
-				id = racial.id,
+				id = (racial.byClass and token and racial.byClass[token]) or racial.id,
 				opt = racial.opt or {},
 				on = racial.on and true or false,
 				racial = true,

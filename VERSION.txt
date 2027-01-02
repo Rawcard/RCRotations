@@ -1,12 +1,21 @@
-1.5.49
+1.5.51
 
-# 1.5.49
+# 1.5.51
 - Racials in WoWSims rotations: if the rotation doesn't already use your race's damage
   racial (Blood Fury, Berserking, Elune's Light, Eureka!), RCRotations puts it first
   whenever it's ready in a fight. WoWSims left Eureka! out for Warlocks, Mages, Priests
   and Rogues, and Elune's Light out for everyone. /rcr racials off turns this off.
 - Night Elf: Elune's Light had the wrong spell ID, so it was never found.
 - Gnome: Eureka! now uses each class's own spell.
+
+
+# 1.5.50
+
+Rotations updated from WoWSims (wowsims/mop@ec2c6c2552). Automatic release.
+
+# 1.5.49
+
+Rotations updated from WoWSims (wowsims/mop@ec2c6c2552). Automatic release.
 
 # 1.5.48
 

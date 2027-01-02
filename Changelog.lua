@@ -2,7 +2,7 @@
 local addonName, ns = ...
 ns.CHANGELOG = {
 	{
-		version = "1.5.49",
+		version = "1.5.51",
 		items = {
 			"Racials in WoWSims rotations: if the rotation doesn't already use your race's damage racial (Blood Fury, Berserking, Elune's Light, Eureka!), RCRotations puts it first whenever it's ready in a fight. WoWSims left Eureka! out for Warlocks, Mages, Priests and Rogues, and Elune's Light out for everyone. /rcr racials off turns this off.",
 			"Night Elf: Elune's Light had the wrong spell ID, so it was never found.",

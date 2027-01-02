@@ -123,8 +123,11 @@ ns.RACIALS = {
 	{ key = "LeyLine", id = 1259705, races = { 95 }, factions = { "Alliance" }, opt = { hostile = true }, defensive = true },
 	{ key = "SkyView", id = 1259686, races = { 96 }, factions = { "Horde" } },
 	{ key = "WillToSurvive", id = 1259810, races = { 1 }, defensive = true },
-	{ key = "ElunesLight", id = 1259680, races = { 4 }, opt = { hostile = true }, on = true },
-	{ key = "Eureka", id = 1259813, races = { 7 }, opt = { hostile = true }, on = true },
+	-- Elune's Light: +10% crit for 15 sec, 3 min (WoWSims Forever sim/core/racials.go)
+	{ key = "ElunesLight", id = 1259799, races = { 4 }, opt = { hostile = true }, on = true },
+	-- Eureka!: one spell per class, all named "Eureka!"
+	{ key = "Eureka", id = 1259813, races = { 7 }, opt = { hostile = true }, on = true,
+		byClass = { ROGUE = 1259812, WARRIOR = 1259813, MAGE = 1259817, WARLOCK = 1259821, PRIEST = 1259823 } },
 	{ key = "ShatterCurse", id = 1259681, races = { 2 }, defensive = true },
 	{ key = "Cannibalize", id = 20577, races = { 5 }, opt = { nocombat = true } },
 	{ key = "RapidRegeneration", id = 1259682, races = { 8 }, opt = { combat = true, hp = 50 }, defensive = true },
@@ -1471,6 +1474,11 @@ ns.SPELL_NAME_HINT = {
 		koKR = "급속 재생",
 	}),
 }
+-- the same racials under their other IDs (WoWSims' Elune's Light, Eureka! per class)
+ns.SPELL_NAME_HINT[1259799] = ns.SPELL_NAME_HINT[1259799] or ns.SPELL_NAME_HINT[1259680]
+for _, id in ipairs({ 1259812, 1259817, 1259821, 1259823 }) do
+	ns.SPELL_NAME_HINT[id] = ns.SPELL_NAME_HINT[id] or ns.SPELL_NAME_HINT[1259813]
+end
 
 -- Buffs > 1 min, 60 min, permanents / auras : Défense uniquement, jamais la file de combat.
 ns.MAINTENANCE_BUFF_IDS = {}
